@@ -10,6 +10,7 @@
 #include "kernel/scheduler.h"
 #include "hardware/timer.h"
 #include "hardware/context_switch.h"
+#include "policies/round_robin.h"
 
 void Task1_Run(void);
 void Task2_Run(void);
@@ -26,6 +27,7 @@ int main(void)
     /* Initialize the process and scheduler modules. */
     Process_Init();
     Scheduler_Init();
+    RoundRobin_Init();
 
     /* Create the three processes. */
     ProcessControlBlock *task1 = Process_Create(Task1_Run, 1);
