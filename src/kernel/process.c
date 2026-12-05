@@ -64,33 +64,20 @@ void Process_Init(void)
 
 static void Process_InitStack(ProcessControlBlock *process)
 {
-    /*
-     * AVR stack grows downward.
-     * SP initially points to the last available stack byte.
-     */
     uint8_t *sp = process->stack_base + process->stack_size - 1;
 
     uint16_t entry_address = (uint16_t)process->entry;
     uint16_t exit_address = (uint16_t)Process_Exit;
 
-    /*
-     * Construct the return address that RET will use
-     * if the task function unexpectedly returns.
-     */
-    *sp-- = (uint8_t)(exit_address >> 8);
+    /* Return address for Process_Exit. */
     *sp-- = (uint8_t)(exit_address & 0xFF);
+    *sp-- = (uint8_t)(exit_address >> 8);
 
-    /*
-     * Construct the initial program counter that RETI
-     * will restore to enter the task.
-     */
-    *sp-- = (uint8_t)(entry_address >> 8);
+    /* Initial program counter for the task. */
     *sp-- = (uint8_t)(entry_address & 0xFF);
+    *sp-- = (uint8_t)(entry_address >> 8);
 
-    /*
-     * Construct the register save area.
-     * This must match the restore order in context_switch.S.
-     */
+    /* Initial register values. */
     *sp-- = 0;  // r0
     *sp-- = 0;  // SREG
     *sp-- = 0;  // r1
@@ -100,9 +87,6 @@ static void Process_InitStack(ProcessControlBlock *process)
         *sp-- = 0;
     }
 
-    /*
-     * SP points one byte below the last pushed value.
-     */
     process->saved_sp = sp;
 }
 
