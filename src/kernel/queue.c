@@ -1,14 +1,11 @@
-
 #include "queue.h"
+
 #include <stddef.h>
 
 void Queue_Init(ProcessQueue *queue)
 {
-    if (queue == NULL)
-        return;
-
-    queue->front = 0;
-    queue->rear = 0;
+    queue->head = 0;
+    queue->tail = 0;
     queue->count = 0;
 
     for (uint8_t i = 0; i < QUEUE_CAPACITY; i++)
@@ -17,49 +14,35 @@ void Queue_Init(ProcessQueue *queue)
 
 uint8_t Queue_Enqueue(ProcessQueue *queue, ProcessControlBlock *process)
 {
-    if (queue == NULL || process == NULL || Queue_IsFull(queue))
+    if (process == NULL || queue->count >= QUEUE_CAPACITY)
         return 0;
 
-    queue->items[queue->rear] = process;
-    queue->rear = (queue->rear + 1) % QUEUE_CAPACITY;
-    queue->count++;
+    queue->items[queue->tail] = process;
+    queue->tail++;
+    if (queue->tail >= QUEUE_CAPACITY)
+        queue->tail = 0;
 
+    queue->count++;
     return 1;
 }
 
 ProcessControlBlock *Queue_Dequeue(ProcessQueue *queue)
 {
-    if (Queue_IsEmpty(queue))
+    if (queue->count == 0)
         return NULL;
 
-    ProcessControlBlock *process = queue->items[queue->front];
+    ProcessControlBlock *process = queue->items[queue->head];
+    queue->items[queue->head] = NULL;
 
-    queue->items[queue->front] = NULL;
-    queue->front = (queue->front + 1) % QUEUE_CAPACITY;
+    queue->head++;
+    if (queue->head >= QUEUE_CAPACITY)
+        queue->head = 0;
+
     queue->count--;
-
     return process;
-}
-
-ProcessControlBlock *Queue_Peek(const ProcessQueue *queue)
-{
-    if (Queue_IsEmpty(queue))
-        return NULL;
-
-    return queue->items[queue->front];
 }
 
 uint8_t Queue_IsEmpty(const ProcessQueue *queue)
 {
-    return (queue == NULL || queue->count == 0);
-}
-
-uint8_t Queue_IsFull(const ProcessQueue *queue)
-{
-    return (queue != NULL && queue->count >= QUEUE_CAPACITY);
-}
-
-uint8_t Queue_Size(const ProcessQueue *queue)
-{
-    return (queue == NULL) ? 0 : queue->count;
+    return (queue->count == 0);
 }

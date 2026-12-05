@@ -1,81 +1,84 @@
-
 #include "scheduler.h"
+
 #include "queue.h"
+#include "scheduler_stats.h"
+#include "../policies/round_robin.h"
+#include "../hardware/timer.h"
+#include "../hardware/context_switch.h"
 
 #include <stddef.h>
-#include <stdint.h>
 #include <avr/interrupt.h>
 #include <avr/io.h>
 
 static ProcessQueue ready_queue;
-static volatile uint32_t scheduler_ticks = 0;
+static ProcessControlBlock *volatile current_process = NULL;
+static ProcessControlBlock *idle_process = NULL;
+static volatile uint32_t tick_count = 0;
+
+/* Crash diagnostics: .noinit variables keep their value across a restart. */
+volatile uint16_t debug_last_tick __attribute__((section(".noinit")));
+volatile uint16_t debug_last_sp   __attribute__((section(".noinit")));
+volatile uint8_t  debug_last_pid  __attribute__((section(".noinit")));
+
+static uint8_t *Scheduler_Finish(const ProcessControlBlock *process, uint8_t *sp)
+{
+    debug_last_tick = (uint16_t)tick_count;
+    debug_last_sp = (uint16_t)(uintptr_t)sp;
+    debug_last_pid = process->pid;
+    return sp;
+}
 
 void Scheduler_Init(void)
 {
     Queue_Init(&ready_queue);
-    Process_SetCurrent(NULL);
-    scheduler_ticks = 0;
+    current_process = NULL;
+    idle_process = NULL;
+    tick_count = 0;
 }
 
 uint8_t Scheduler_AddProcess(ProcessControlBlock *process)
 {
-    if (process == NULL || process->state != PROCESS_NEW)
+    if (process == NULL)
         return 0;
 
-    if (!Queue_Enqueue(&ready_queue, process))
-        return 0;
-
-    process->state = PROCESS_READY;
-    return 1;
+    return Queue_Enqueue(&ready_queue, process);
 }
 
-uint8_t Scheduler_RequeueCurrent(void)
+void Scheduler_SetIdle(ProcessControlBlock *process)
 {
-    ProcessControlBlock *current = Process_GetCurrent();
+    idle_process = process;
+}
 
-    if (current == NULL || current->state != PROCESS_RUNNING)
-        return 0;
+void Scheduler_Start(void)
+{
+    cli();
 
-    current->state = PROCESS_READY;
+    ProcessControlBlock *first = Queue_Dequeue(&ready_queue);
 
-    if (!Queue_Enqueue(&ready_queue, current))
+    if (first == NULL)
+        first = idle_process;
+
+    if (first == NULL)
     {
-        current->state = PROCESS_RUNNING;
-        return 0;
+        while (1)
+        {
+        }
     }
 
-    Process_SetCurrent(NULL);
-    return 1;
+    first->state = PROCESS_RUNNING;
+    current_process = first;
+    SchedulerStats_OnDispatch(first->pid, first != idle_process);
+    RoundRobin_ResetQuantum();
+
+    Timer_Init();
+    Timer_Start();
+
+    ContextSwitch_Start(first->saved_sp);
 }
 
-ProcessControlBlock *Scheduler_SelectNext(void)
+/* Move every sleeping process whose time has come back to the ready queue. */
+static void Scheduler_WakeSleepers(void)
 {
-    ProcessControlBlock *next_process = Queue_Dequeue(&ready_queue);
-
-    if (next_process == NULL)
-        return NULL;
-
-    next_process->state = PROCESS_RUNNING;
-    Process_SetCurrent(next_process);
-
-    return next_process;
-}
-
-ProcessControlBlock *Scheduler_GetCurrent(void)
-{
-    return Process_GetCurrent();
-}
-
-void Scheduler_SetCurrent(ProcessControlBlock *process)
-{
-    Process_SetCurrent(process);
-}
-
-/* Advance scheduler time and wake expired processes. */
-void Scheduler_OnTick(void)
-{
-    scheduler_ticks++;
-
     for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
     {
         ProcessControlBlock *process = Process_GetByIndex(i);
@@ -83,45 +86,114 @@ void Scheduler_OnTick(void)
         if (process == NULL || process->state != PROCESS_BLOCKED)
             continue;
 
-        if ((int32_t)(scheduler_ticks - process->wakeup_tick) >= 0)
+        if ((int32_t)(tick_count - process->wakeup_tick) >= 0)
         {
-            if (Queue_Enqueue(&ready_queue, process))
-            {
-                process->state = PROCESS_READY;
-            }
+            process->state = PROCESS_READY;
+            Queue_Enqueue(&ready_queue, process);
         }
     }
 }
 
-/* Block the current process until its requested wake-up tick. */
-void Scheduler_DelayTicks(uint32_t ticks)
+/* Runs inside the timer interrupt, so interrupts are already disabled. */
+uint8_t *Scheduler_Tick(uint8_t *current_sp)
+{
+    ProcessControlBlock *current = current_process;
+    ProcessControlBlock *next;
+    uint8_t switch_needed;
+
+    if (current == NULL)
+        return current_sp;
+
+    current->saved_sp = current_sp;
+
+    tick_count++;
+    SchedulerStats_OnTick(current->pid);
+    Scheduler_WakeSleepers();
+
+    if (current->state != PROCESS_RUNNING)
+    {
+        /* The task blocked itself (or was woken in this very tick). */
+        switch_needed = 1;
+    }
+    else if (current == idle_process)
+    {
+        /* Idle gives way as soon as anything is ready. */
+        switch_needed = !Queue_IsEmpty(&ready_queue);
+    }
+    else if (RoundRobin_OnTick())
+    {
+        /* Quantum used up: switch only if somebody else is waiting. */
+        switch_needed = !Queue_IsEmpty(&ready_queue);
+    }
+    else
+    {
+        switch_needed = 0;
+    }
+
+    if (!switch_needed)
+        return Scheduler_Finish(current, current_sp);
+
+    if (current->state == PROCESS_RUNNING)
+    {
+        current->state = PROCESS_READY;
+
+        if (current != idle_process)
+            Queue_Enqueue(&ready_queue, current);
+    }
+
+    next = Queue_Dequeue(&ready_queue);
+
+    if (next == NULL)
+        next = idle_process;
+
+    next->state = PROCESS_RUNNING;
+
+    if (next != current)
+        SchedulerStats_OnDispatch(next->pid, next != idle_process);
+
+    RoundRobin_ResetQuantum();
+    current_process = next;
+
+    return Scheduler_Finish(next, next->saved_sp);
+}
+
+void Scheduler_Delay(uint16_t ticks)
 {
     if (ticks == 0)
         return;
 
-    uint8_t previous_sreg = SREG;
+    uint8_t sreg = SREG;
     cli();
 
-    ProcessControlBlock *current = Scheduler_GetCurrent();
+    ProcessControlBlock *self = current_process;
 
-    if (current == NULL || current->state != PROCESS_RUNNING)
+    if (self == NULL)
     {
-        SREG = previous_sreg;
+        SREG = sreg;
         return;
     }
 
-    current->wakeup_tick = scheduler_ticks + ticks;
-    current->state = PROCESS_BLOCKED;
+    self->wakeup_tick = tick_count + ticks;
+    self->state = PROCESS_BLOCKED;
 
-    SREG = previous_sreg;
+    SREG = sreg;
 
     /*
-     * The next timer interrupt will switch to another process.
-     * This stack frame remains suspended until this process
-     * is selected again by the scheduler.
+     * The next timer tick moves the CPU to another process. This task is
+     * resumed (and its state becomes RUNNING again) once its delay is over.
      */
-    while (current->state != PROCESS_RUNNING)
+    while (self->state != PROCESS_RUNNING)
     {
-        /* Wait for the context switch to resume this process. */
     }
+}
+
+uint16_t Scheduler_GetTick16(void)
+{
+    uint8_t sreg = SREG;
+    cli();
+
+    uint16_t value = (uint16_t)tick_count;
+
+    SREG = sreg;
+    return value;
 }
