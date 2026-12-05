@@ -1,4 +1,3 @@
-
 #include "display_manager.h"
 
 #include "lcd.h"
@@ -64,7 +63,8 @@ ISR(INT1_vect)
 /* Process button events and refresh the selected LCD page. */
 void DisplayManager_Update(void)
 {
-    SchedulerStats snapshot;
+    /* static: keeps this 40-byte struct off the small per-process stack. */
+    static SchedulerStats snapshot;
     SchedulerStats_GetSnapshot(&snapshot);
 
     uint8_t old_sreg = SREG;
@@ -112,15 +112,12 @@ void DisplayManager_Update(void)
     if (first_render ||
         now - last_render_tick >= DISPLAY_REFRESH_TICKS)
     {
-        ProcessControlBlock *current = Process_GetCurrent();
-
-        uint8_t pid = (current != NULL) ? current->pid : 0;
-
         /*
-         * Only the idle task calls this function, so no other
-         * application task writes to the LCD.
+         * This code only ever runs inside the idle task, so
+         * Process_GetCurrent() would always return the idle PID.
+         * Show the last application task that ran instead.
          */
-        LCD_ShowPage(current_page, &snapshot, pid);
+        LCD_ShowPage(current_page, &snapshot, snapshot.last_task_pid);
 
         last_render_tick = now;
         first_render = 0;
