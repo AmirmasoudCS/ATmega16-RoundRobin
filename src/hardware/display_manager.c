@@ -49,7 +49,7 @@ void DisplayManager_Init(void)
     MCUCR |= (uint8_t)((1 << ISC01) | (1 << ISC11));
 
     GIFR = (uint8_t)((1 << INTF0) | (1 << INTF1));
-    GICR |= (uint8_t)((1 << INT0) | (1 << INT1));
+    //GICR |= (uint8_t)((1 << INT0) | (1 << INT1));
 }
 
 ISR(INT0_vect)

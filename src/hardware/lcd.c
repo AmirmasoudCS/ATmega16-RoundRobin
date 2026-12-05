@@ -105,17 +105,19 @@ void Lcd_PrintP(const Lcd *lcd, const char *text_in_flash)
 
 void Lcd_PrintNumber(const Lcd *lcd, uint32_t value, uint8_t digits)
 {
-    char buffer[10];
+    /* No local array on purpose: keeps this function's stack frame tiny. */
+    uint32_t divisor = 1;
 
-    if (digits > sizeof(buffer))
-        digits = sizeof(buffer);
+    if (digits > 10)
+        digits = 10;
 
-    for (uint8_t i = digits; i > 0; i--)
+    for (uint8_t i = 1; i < digits; i++)
+        divisor *= 10;
+
+    while (divisor > 0 && digits > 0)
     {
-        buffer[i - 1] = (char)('0' + (value % 10));
-        value /= 10;
+        Lcd_PrintChar(lcd, (char)('0' + (uint8_t)((value / divisor) % 10)));
+        divisor /= 10;
+        digits--;
     }
-
-    for (uint8_t i = 0; i < digits; i++)
-        Lcd_PrintChar(lcd, buffer[i]);
 }
