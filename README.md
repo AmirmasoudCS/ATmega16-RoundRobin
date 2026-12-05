@@ -35,6 +35,10 @@ The project demonstrates basic operating system concepts: process management, pr
 |---|---|---|
 | ![Page 4](docs/images/page-4.png) | ![Page 5](docs/images/page-5.png) | ![Simulation](docs/images/simulation.png) |
 
+## Demo
+
+[▶ Watch the demo video](docs/images/preview-cut.mp4): moving through the LCD pages with the NEXT and PREVIOUS buttons.
+
 ## Hardware Configuration
 
 The project targets the **ATmega16** at **8 MHz**.
@@ -60,6 +64,8 @@ The project targets the **ATmega16** at **8 MHz**.
 
 ```text
 📁
+├── 📁 docs
+│   └── 📁 images
 ├── 📁 simulation
 │   └── 📄 Scheduler.pdsprj
 ├── 📁 src
@@ -94,7 +100,7 @@ The project targets the **ATmega16** at **8 MHz**.
 ├── ⚖️ LICENSE
 ├── 📄 Makefile
 ├── 📘 README.md
-├── 📝 requirements.txt
+└── 📝 requirements.txt
 ```
 
 ## Installation
@@ -148,6 +154,19 @@ For a clean rebuild:
 make clean
 make
 ```
+
+### Build mode
+
+`src/main.c` has a `BOOT_MODE` setting (default **5**). In this mode the firmware runs normally, and after an unexpected restart it shows crash information on the LCD (restart count, last process, stack usage) before continuing. The other values are test modes used during development:
+
+| Value | Behaviour |
+|---|---|
+| 0 | Normal firmware |
+| 1 | LCD and buttons only, no scheduler |
+| 2 | Scheduler and LEDs only, LCD not updated |
+| 3 | Normal firmware with the button interrupts off |
+| 4 | Normal firmware, always shows the crash information for 2.5 s at startup |
+| 5 | Normal firmware, shows the crash information only after a restart |
 
 ## Simulation (Proteus)
 
