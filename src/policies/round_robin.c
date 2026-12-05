@@ -10,6 +10,11 @@ void RoundRobin_Init(void)
     elapsed_ticks = 0;
 }
 
+void RoundRobin_ResetQuantum(void)
+{
+    elapsed_ticks = 0;
+}
+
 uint8_t RoundRobin_OnTick(void)
 {
     if (Scheduler_GetCurrent() == NULL)
