@@ -6,7 +6,7 @@
 /* LED 3 is on PORTA bit PA2. */
 #define TASK_LED        PA2
 #define BURN_ROUNDS     12     /* amount of CPU work per cycle        */
-#define SLEEP_TICKS     2000    /* then sleep this many ticks (10 ms)  */
+#define SLEEP_TICKS     90    /* then sleep this many ticks (10 ms)  */
 
 /* Keep the CPU busy for a while (one round is roughly 15 ms at 8 MHz). */
 static void Task3_Work(uint8_t rounds)
