@@ -1,4 +1,3 @@
-
 #ifndef SCHEDULER_H
 #define SCHEDULER_H
 
@@ -7,18 +6,25 @@
 
 void Scheduler_Init(void);
 
+/* Put a process into the ready queue (before Scheduler_Start only). */
 uint8_t Scheduler_AddProcess(ProcessControlBlock *process);
-uint8_t Scheduler_RequeueCurrent(void);
 
-ProcessControlBlock *Scheduler_SelectNext(void);
-ProcessControlBlock *Scheduler_GetCurrent(void);
+/* The idle process runs only when nothing else is ready. It is not queued. */
+void Scheduler_SetIdle(ProcessControlBlock *process);
 
-void Scheduler_SetCurrent(ProcessControlBlock *process);
+/* Start the timer and jump into the first process. Does not return. */
+void Scheduler_Start(void) __attribute__((noreturn));
 
-/* Called once per Timer1 tick from the context-switch handler. */
-void Scheduler_OnTick(void);
+/*
+ * Called from the timer interrupt with the stack pointer of the interrupted
+ * process. Returns the stack pointer of the process to resume.
+ */
+uint8_t *Scheduler_Tick(uint8_t *current_sp);
 
-/* Put the current process to sleep for a number of timer ticks. */
-void Scheduler_DelayTicks(uint32_t ticks);
+/* Block the calling task for the given number of ticks (about 10 ms each). */
+void Scheduler_Delay(uint16_t ticks);
+
+/* Low 16 bits of the tick counter (safe to call from tasks and ISRs). */
+uint16_t Scheduler_GetTick16(void);
 
 #endif
