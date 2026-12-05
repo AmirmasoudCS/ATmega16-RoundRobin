@@ -10,6 +10,15 @@ ISR(TIMER1_COMPA_vect){
     system_ticks++;
 }
 
+void timer1_init(void){
+    TCCR1A = 0;
+    TCCR1B = (1<<WGM12);
+    OCR1A = 77; //10 ms per interrupt
+    TIMSK |= (1 << OCIE1A);
+    TCCR1B |= (1<<CS12)|(1<<CS10);
+    sei();
+}
+
 int main(void)
 {
     DDRA = 0x07;
