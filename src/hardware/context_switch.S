@@ -5,14 +5,13 @@
 .type ContextSwitch_Start, @function
 
 ContextSwitch_Start:
-
     cli
 
     /* Load the new process stack pointer. */
-    out __SP_H__, r25
-    out __SP_L__, r24
+    out SPH, r25
+    out SPL, r24
 
-    /* Restore registers in reverse save order. */
+    /* Restore registers. */
     pop r31
     pop r30
     pop r29
@@ -43,17 +42,16 @@ ContextSwitch_Start:
     pop r4
     pop r3
     pop r2
-
     pop r1
 
     /* Restore SREG. */
     pop r0
-    out __SREG__, r0
+    out SREG, r0
 
     /* Restore original r0. */
     pop r0
 
-    /* Enter the process. */
+    /* Start the process. */
     reti
 
 .size ContextSwitch_Start, .-ContextSwitch_Start
