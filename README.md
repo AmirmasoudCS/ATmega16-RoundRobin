@@ -4,11 +4,17 @@ A simple **Round Robin CPU scheduler** for the ATmega16 microcontroller, written
 
 The project demonstrates basic operating system concepts: process management, preemptive scheduling, timer interrupts and context switching, running on a microcontroller.
 
-![Demo](docs/images/preview.gif)
+<div align="center">
 
-*Navigating the LCD pages with the NEXT and PREVIOUS buttons. [Full-quality video](docs/images/preview-cut.mp4).*
+<img src="docs/images/preview.gif" alt="Demo" width="100%">
 
-![Circuit](docs/images/circuit.png)
+<em>Navigating the LCD pages with the NEXT and PREVIOUS buttons. <a href="docs/images/preview-cut.mp4">Full-quality video</a>.</em>
+
+<br><br>
+
+<img src="docs/images/circuit.png" alt="Circuit" width="100%">
+
+</div>
 
 ## Features
 
