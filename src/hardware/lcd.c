@@ -97,23 +97,17 @@ void LCD_Init(void)
 
 void LCD_ShowPID(uint8_t pid)
 {
-    if (pid == displayed_pid)
-        return;
-
-    /* Prevent task switching during an LCD transaction. */
     uint8_t previous_sreg = SREG;
     cli();
 
     if (pid != displayed_pid)
     {
-        LCD_Command(0xC0);
-        LCD_Print("CURRENT PID: ");
-
+        /* The PID digit is at column 14 of the second row. */
+        LCD_Command(0xCD);
         LCD_Data('0' + pid);
 
         displayed_pid = pid;
     }
 
-    /* Restore the previous interrupt state. */
     SREG = previous_sreg;
 }
