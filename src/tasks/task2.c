@@ -12,6 +12,6 @@ void Task1_Run(void)
 
         PORTA ^= (1 << PA1);
 
-        _delay_ms(250);
+        _delay_ms(400);
     }
 }
