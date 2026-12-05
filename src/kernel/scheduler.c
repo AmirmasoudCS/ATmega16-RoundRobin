@@ -15,6 +15,19 @@ static ProcessControlBlock *volatile current_process = NULL;
 static ProcessControlBlock *idle_process = NULL;
 static volatile uint32_t tick_count = 0;
 
+/* Crash diagnostics: .noinit variables keep their value across a restart. */
+volatile uint16_t debug_last_tick __attribute__((section(".noinit")));
+volatile uint16_t debug_last_sp   __attribute__((section(".noinit")));
+volatile uint8_t  debug_last_pid  __attribute__((section(".noinit")));
+
+static uint8_t *Scheduler_Finish(const ProcessControlBlock *process, uint8_t *sp)
+{
+    debug_last_tick = (uint16_t)tick_count;
+    debug_last_sp = (uint16_t)(uintptr_t)sp;
+    debug_last_pid = process->pid;
+    return sp;
+}
+
 void Scheduler_Init(void)
 {
     Queue_Init(&ready_queue);
@@ -118,7 +131,7 @@ uint8_t *Scheduler_Tick(uint8_t *current_sp)
     }
 
     if (!switch_needed)
-        return current_sp;
+        return Scheduler_Finish(current, current_sp);
 
     if (current->state == PROCESS_RUNNING)
     {
@@ -141,7 +154,7 @@ uint8_t *Scheduler_Tick(uint8_t *current_sp)
     RoundRobin_ResetQuantum();
     current_process = next;
 
-    return next->saved_sp;
+    return Scheduler_Finish(next, next->saved_sp);
 }
 
 void Scheduler_Delay(uint16_t ticks)

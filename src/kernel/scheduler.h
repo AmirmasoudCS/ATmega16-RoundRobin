@@ -27,4 +27,9 @@ void Scheduler_Delay(uint16_t ticks);
 /* Low 16 bits of the tick counter (safe to call from tasks and ISRs). */
 uint16_t Scheduler_GetTick16(void);
 
+/* Diagnostics kept in .noinit memory (valid after a restart). */
+extern volatile uint16_t debug_last_tick;
+extern volatile uint16_t debug_last_sp;
+extern volatile uint8_t  debug_last_pid;
+
 #endif
