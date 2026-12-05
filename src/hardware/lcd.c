@@ -148,16 +148,15 @@ void LCD_ShowPage(
     else if (page == 1)
     {
         LCD_SetCursor(0, 0);
-        LCD_Print("PROCESS TICKS   ");
-
-        LCD_SetCursor(1, 0);
         LCD_Print("P1:");
         LCD_PrintNumber(stats->task_ticks[0] % 10000, 4);
-
         LCD_Print(" P2:");
         LCD_PrintNumber(stats->task_ticks[1] % 10000, 4);
 
-        LCD_SetCursor(0, 0);
+        LCD_SetCursor(1, 0);
+        LCD_Print("P3:");
+        LCD_PrintNumber(stats->task_ticks[2] % 10000, 4);
+        LCD_Print("            ");
     }
 
     /* Page 2: Overall scheduler statistics */
