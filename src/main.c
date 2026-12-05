@@ -24,7 +24,7 @@
  *   5 = like normal firmware (no delay). Only after a restart it shows the
  *       crash information and the stack usage from before the restart.
  */
-#define BOOT_MODE 0
+#define BOOT_MODE 5
 
 #define TASK_STACK_SIZE 128
 #define IDLE_STACK_SIZE 200

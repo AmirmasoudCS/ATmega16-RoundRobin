@@ -1,27 +1,43 @@
 # ATmega16-RoundRobin
 
-A simple implementation of a **Round Robin CPU scheduling algorithm** on the ATmega16 microcontroller, written in C and AVR Assembly.
+A simple **Round Robin CPU scheduler** for the ATmega16 microcontroller, written in C and AVR Assembly.
 
-The project demonstrates fundamental operating system concepts, including process management, preemptive scheduling, timer interrupts, and context switching, using a microcontroller environment.
+The project demonstrates basic operating system concepts: process management, preemptive scheduling, timer interrupts and context switching, running on a microcontroller.
 
-## Overview
+![Circuit](docs/images/circuit.png)
 
-The scheduler manages multiple processes and allocates CPU time to each process using a fixed time quantum. A hardware timer generates periodic interrupts, allowing the scheduler to perform context switches and distribute processor time among the available tasks.
+## Features
 
-The project includes:
+- **Round Robin scheduling:** processes take turns using a fixed time quantum.
+- **Preemptive context switching:** registers and stack pointers are saved and restored in AVR Assembly.
+- **Process management:** each process has its own Process Control Block (PCB) and stack.
+- **Timer interrupts:** Timer1 in CTC mode generates a scheduler tick every ~10 ms.
+- **Three tasks:** each task does some work, lights its LED, then sleeps for a number of ticks.
+- **Task blocking:** a task can sleep for a given number of ticks and is woken up automatically.
+- **Idle task:** runs only when no other task is ready, and is the only code that updates the LCD.
+- **LCD monitor with 5 pages:** switch between them with the NEXT and PREVIOUS buttons (INT0 / INT1).
 
-- **Round Robin Scheduling:** Processes take turns executing with a fixed time quantum.
-- **Preemptive Context Switching:** CPU registers and stack pointers are saved and restored using AVR Assembly.
-- **Process Management:** Each process has its own Process Control Block (PCB) and dedicated stack.
-- **Timer Interrupts:** Timer1 operates in CTC mode to generate periodic scheduling interrupts.
-- **Task Execution:** Three independent tasks control separate LEDs.
-- **Task Blocking:** Processes can be suspended for a specified number of scheduler ticks and resumed later.
-- **LCD Monitoring:** An LCD displays information about the current process, process statistics, scheduler statistics, and scheduling configuration.
-- **External Interrupts:** Push buttons connected to INT0 and INT1 allow manual navigation between LCD pages.
+## LCD Pages
+
+| Page | Content |
+|---|---|
+| 1 | Last task that ran and the state of each task (`R` ready, `B` blocked) |
+| 2 | Ticks each process has used (P1, P2, P3, idle) |
+| 3 | Scheduler statistics: total ticks and context switches |
+| 4 | Configuration: Round Robin quantum |
+| 5 | Stack usage of each process (bytes) |
+
+| Page 1 | Page 2 | Page 3 |
+|---|---|---|
+| ![Page 1](docs/images/page-1.png) | ![Page 2](docs/images/page-2.png) | ![Page 3](docs/images/page-3.png) |
+
+| Page 4 | Page 5 | LEDs running |
+|---|---|---|
+| ![Page 4](docs/images/page-4.png) | ![Page 5](docs/images/page-5.png) | ![Simulation](docs/images/simulation.png) |
 
 ## Hardware Configuration
 
-The project targets the **ATmega16** microcontroller with an 8 MHz clock frequency.
+The project targets the **ATmega16** at **8 MHz**.
 
 | Component | Connection |
 |---|---|
@@ -31,12 +47,14 @@ The project targets the **ATmega16** microcontroller with an 8 MHz clock frequen
 | LCD RS | PB0 |
 | LCD Enable | PB1 |
 | LCD D4–D7 | PB2–PB5 |
-| NEXT Button | PD2 / INT0 |
-| PREVIOUS Button | PD3 / INT1 |
+| NEXT button | PD2 / INT0 |
+| PREVIOUS button | PD3 / INT1 |
 
-Timer1 is configured in CTC mode with a prescaler of 1024 and a compare value of 77, generating interrupts approximately every 10 ms.
-
-The Round Robin time quantum is configured as 10 timer ticks, corresponding to approximately 100 ms.
+- Buttons connect the pin to **ground**. The internal pull-up resistors are used.
+- LCD RW must be connected to ground.
+- Timer1 uses CTC mode, prescaler 1024 and compare value 77, giving a tick of about **10 ms**.
+- The Round Robin time quantum is **10 ticks** (about 100 ms).
+- Stack sizes: 128 bytes per task and 200 bytes for the idle task.
 
 ## Project Structure
 
@@ -77,116 +95,74 @@ The Round Robin time quantum is configured as 10 timer ticks, corresponding to a
 ├── 📄 Makefile
 ├── 📘 README.md
 ├── 📝 requirements.txt
-├── 📄 Scheduler.pdsprj
-└── 📄 Scheduler.pdsprj.DESKTOP-NKR64TQ.Data System.workspace
 ```
-> Generated using [Tree Printer](https://github.com/AmirmasoudCS/Tree-Printer.git)
 
-## Prerequisites
+## Installation
 
-The project uses the AVR-GCC toolchain and GNU Make to compile the firmware. The development environment described below is Windows with MSYS2 UCRT64.
+The firmware is built with the AVR-GCC toolchain and GNU Make. The steps below are for **Windows with MSYS2 UCRT64**.
 
 ### 1. Install MSYS2
 
-Download and install MSYS2 from:
+Download and install MSYS2 from https://www.msys2.org/, then open the **MSYS2 UCRT64** terminal.
 
-https://www.msys2.org/
-
-After installation, open the **MSYS2 UCRT64** terminal.
-
-### 2. Install the AVR Toolchain
-
-Update the MSYS2 package database and install the AVR toolchain:
+### 2. Install the AVR toolchain and Make
 
 ```bash
 pacman -Syu
 ```
 
-If the terminal closes during the update, reopen UCRT64 and continue the update if necessary.
-
-Install the AVR toolchain:
+If the terminal closes during the update, reopen UCRT64 and run it again. Then install the tools:
 
 ```bash
-pacman -S --needed mingw-w64-ucrt-x86_64-avr-toolchain
+pacman -S --needed mingw-w64-ucrt-x86_64-avr-toolchain make
 ```
 
-This package group provides:
-
-- **AVR-GCC:** C compiler for AVR microcontrollers.
-- **AVR-Binutils:** Assembler, linker, and binary utilities.
-- **AVR-LibC:** AVR C standard library and hardware-related headers.
-
-### 3. Install GNU Make
-
-```bash
-pacman -S --needed make
-```
-
-### 4. Verify the Installation
-
-Run the following commands in the UCRT64 terminal:
+### 3. Check the installation
 
 ```bash
 avr-gcc --version
-```
-
-```bash
 avr-objcopy --version
-```
-
-```bash
 make --version
 ```
 
-Make sure all three commands execute successfully.
+All three commands must run without errors.
 
-## Building the Project
+## Building
 
-Clone the repository:
+Always build from the **MSYS2 UCRT64 terminal**. `avr-gcc` does not work correctly from PowerShell.
 
 ```bash
 git clone https://github.com/AmirmasoudCS/ATmega16-RoundRobin.git
-```
-
-Navigate to the project directory:
-
-```bash
 cd ATmega16-RoundRobin
-```
-
-Build the firmware:
-
-```bash
 make
 ```
 
-The Makefile compiles the C and AVR Assembly source files and generates the following outputs inside the `build/` directory:
+The build creates these files in the `build/` folder:
 
-- `main.elf` – Linked AVR executable.
-- `main.hex` – Intel HEX firmware image.
+- `main.elf`: linked executable
+- `main.hex`: firmware image to load into the simulation
 
-To remove generated build files and perform a clean rebuild:
+For a clean rebuild:
 
 ```bash
 make clean
-```
-
-```bash
 make
 ```
 
-## Simulation
-
-The project includes a Proteus simulation.
-
-To run it:
+## Simulation (Proteus)
 
 1. Open `simulation/Scheduler.pdsprj` in Proteus.
-2. Configure the ATmega16 clock frequency to 8 MHz.
-3. Load `build/main.hex` into the ATmega16 program file.
+2. Double-click the ATmega16 and set **Program File** to `build/main.hex`.
+3. Make sure the ATmega16 runs at **8 MHz**. The project file selects the internal 8 MHz oscillator through the CKSEL fuses.
 4. Start the simulation.
 
-The LEDs demonstrate the execution of the individual tasks, while the LCD provides scheduler and process information. The push buttons allow navigation between the LCD pages.
+The three LEDs show the tasks working and sleeping. The LCD shows scheduler and process information. Use the **NEXT** and **PREVIOUS** buttons to move between pages.
+
+## Troubleshooting
+
+- **`make` fails without any error message:** you are probably in PowerShell. Use the MSYS2 UCRT64 terminal.
+- **A flood of errors mentioning a header including itself:** a `.h` file contains the contents of a `.c` file. Check that each file is in the right folder with the right content.
+- **Changes do not seem to take effect:** run `make clean` and `make`, then load `build/main.hex` into the ATmega16 again.
 
 ## License
 
