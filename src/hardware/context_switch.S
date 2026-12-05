@@ -8,8 +8,8 @@ ContextSwitch_Start:
     cli
 
     /* Load the new process stack pointer. */
-    out SPH, r25
-    out SPL, r24
+    sts 0x5E, r25
+    sts 0x5D, r24
 
     /* Restore registers. */
     pop r31
@@ -46,7 +46,7 @@ ContextSwitch_Start:
 
     /* Restore SREG. */
     pop r0
-    out SREG, r0
+    sts 0x5F, r0
 
     /* Restore original r0. */
     pop r0
