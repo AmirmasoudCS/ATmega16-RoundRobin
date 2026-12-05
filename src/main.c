@@ -18,8 +18,9 @@
  *   1 = LCD + buttons only, no scheduler, no interrupts (hardware check)
  *   2 = scheduler and LEDs, idle task does nothing (kernel check)
  *   3 = normal firmware but button interrupts switched off
- *   4 = normal firmware, but first shows how many times the program has
- *       started (a counter that survives restarts)
+ *   4 = normal firmware, but first shows crash information:
+ *       B = number of starts, F = reset flags (hex), P = last process,
+ *       T = last tick, S = last stack pointer (all from before the restart)
  */
 #define BOOT_MODE 0
 
@@ -115,12 +116,26 @@ int main(void)
 
     boot_count++;
 
+    uint8_t reset_flags = MCUCSR;
+    MCUCSR = 0;
+
     Lcd_SetCursor(&lcd_main, 0, 0);
-    Lcd_PrintP(&lcd_main, PSTR("BOOT COUNT:     "));
+    Lcd_PrintP(&lcd_main, PSTR("B:"));
+    Lcd_PrintNumber(&lcd_main, boot_count, 4);
+    Lcd_PrintP(&lcd_main, PSTR(" F:"));
+    Lcd_PrintChar(&lcd_main, (char)("0123456789ABCDEF"[reset_flags >> 4]));
+    Lcd_PrintChar(&lcd_main, (char)("0123456789ABCDEF"[reset_flags & 0x0F]));
+    Lcd_PrintP(&lcd_main, PSTR(" P:"));
+    Lcd_PrintNumber(&lcd_main, debug_last_pid, 1);
+    Lcd_PrintP(&lcd_main, PSTR(" "));
+
     Lcd_SetCursor(&lcd_main, 1, 0);
-    Lcd_PrintNumber(&lcd_main, boot_count, 5);
-    Lcd_PrintP(&lcd_main, PSTR("           "));
-    _delay_ms(800);
+    Lcd_PrintP(&lcd_main, PSTR("T:"));
+    Lcd_PrintNumber(&lcd_main, debug_last_tick, 5);
+    Lcd_PrintP(&lcd_main, PSTR(" S:"));
+    Lcd_PrintNumber(&lcd_main, debug_last_sp, 4);
+    Lcd_PrintP(&lcd_main, PSTR("  "));
+    _delay_ms(2500);
 #endif
 
 #if BOOT_MODE == 1
