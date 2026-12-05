@@ -20,7 +20,25 @@ uint8_t Scheduler_AddProcess(ProcessControlBlock *process)
         return 0;
 
     process->state = PROCESS_READY;
+    return 1;
+}
 
+uint8_t Scheduler_RequeueCurrent(void)
+{
+    ProcessControlBlock *current = Process_GetCurrent();
+
+    if (current == NULL || current->state != PROCESS_RUNNING)
+        return 0;
+
+    current->state = PROCESS_READY;
+
+    if (!Queue_Enqueue(&ready_queue, current))
+    {
+        current->state = PROCESS_RUNNING;
+        return 0;
+    }
+
+    Process_SetCurrent(NULL);
     return 1;
 }
 
