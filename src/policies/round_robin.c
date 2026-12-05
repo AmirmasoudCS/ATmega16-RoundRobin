@@ -1,45 +1,27 @@
-
 #include "round_robin.h"
-#include "../kernel/scheduler.h"
-#include <stddef.h>
 
-static uint8_t elapsed_ticks = 0;
+static uint8_t quantum_left = RR_QUANTUM_TICKS;
 
 void RoundRobin_Init(void)
 {
-    elapsed_ticks = 0;
+    quantum_left = RR_QUANTUM_TICKS;
 }
 
 void RoundRobin_ResetQuantum(void)
 {
-    elapsed_ticks = 0;
+    quantum_left = RR_QUANTUM_TICKS;
 }
 
 uint8_t RoundRobin_OnTick(void)
 {
-    if (Scheduler_GetCurrent() == NULL)
-        return 0;
+    if (quantum_left > 0)
+        quantum_left--;
 
-    elapsed_ticks++;
-
-    if (elapsed_ticks >= RR_TICKS_PER_QUANTUM)
+    if (quantum_left == 0)
     {
-        elapsed_ticks = 0;
+        quantum_left = RR_QUANTUM_TICKS;
         return 1;
     }
 
     return 0;
-}
-
-ProcessControlBlock *RoundRobin_SelectNext(void)
-{
-    ProcessControlBlock *current = Scheduler_GetCurrent();
-
-    if (current != NULL)
-    {
-        if (!Scheduler_RequeueCurrent())
-            return current;
-    }
-
-    return Scheduler_SelectNext();
 }
