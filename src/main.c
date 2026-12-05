@@ -18,9 +18,11 @@
  *   1 = LCD + buttons only, no scheduler, no interrupts (hardware check)
  *   2 = scheduler and LEDs, idle task does nothing (kernel check)
  *   3 = normal firmware but button interrupts switched off
- *   4 = normal firmware, but first shows crash information:
+ *   4 = normal firmware, but always shows crash information for 2.5 s first:
  *       B = number of starts, F = reset flags (hex), P = last process,
  *       T = last tick, S = last stack pointer (all from before the restart)
+ *   5 = like normal firmware (no delay). Only after a restart it shows the
+ *       crash information and the stack usage from before the restart.
  */
 #define BOOT_MODE 0
 
@@ -31,14 +33,72 @@ void Task1_Run(void);
 void Task2_Run(void);
 void Task3_Run(void);
 
-#if BOOT_MODE == 4
+#if BOOT_MODE == 4 || BOOT_MODE == 5
 /* .noinit: not cleared at startup, so the values survive a restart. */
 static uint16_t boot_magic __attribute__((section(".noinit")));
 static uint16_t boot_count __attribute__((section(".noinit")));
-#endif
 
+static uint8_t task_stacks[3][TASK_STACK_SIZE] __attribute__((section(".noinit")));
+static uint8_t idle_stack[IDLE_STACK_SIZE] __attribute__((section(".noinit")));
+#else
 static uint8_t task_stacks[3][TASK_STACK_SIZE];
 static uint8_t idle_stack[IDLE_STACK_SIZE];
+#endif
+
+#if BOOT_MODE == 4 || BOOT_MODE == 5
+/* Bytes used in a stack before the restart (counts the untouched canary). */
+static uint16_t OldStackUsed(const uint8_t *stack, uint16_t size)
+{
+    uint16_t untouched = 0;
+
+    while (untouched < size && stack[untouched] == STACK_CANARY)
+        untouched++;
+
+    return (uint16_t)(size - untouched);
+}
+
+static void PrintHexByte(uint8_t value)
+{
+    Lcd_PrintChar(&lcd_main, (char)("0123456789ABCDEF"[value >> 4]));
+    Lcd_PrintChar(&lcd_main, (char)("0123456789ABCDEF"[value & 0x0F]));
+}
+
+static void ShowCrashInfo(uint8_t reset_flags)
+{
+    Lcd_SetCursor(&lcd_main, 0, 0);
+    Lcd_PrintP(&lcd_main, PSTR("B:"));
+    Lcd_PrintNumber(&lcd_main, boot_count, 4);
+    Lcd_PrintP(&lcd_main, PSTR(" F:"));
+    PrintHexByte(reset_flags);
+    Lcd_PrintP(&lcd_main, PSTR(" P:"));
+    Lcd_PrintNumber(&lcd_main, debug_last_pid, 1);
+    Lcd_PrintP(&lcd_main, PSTR(" "));
+
+    Lcd_SetCursor(&lcd_main, 1, 0);
+    Lcd_PrintP(&lcd_main, PSTR("T:"));
+    Lcd_PrintNumber(&lcd_main, debug_last_tick, 5);
+    Lcd_PrintP(&lcd_main, PSTR(" S:"));
+    Lcd_PrintNumber(&lcd_main, debug_last_sp, 4);
+    Lcd_PrintP(&lcd_main, PSTR("  "));
+}
+
+static void ShowStackInfo(void)
+{
+    Lcd_SetCursor(&lcd_main, 0, 0);
+    Lcd_PrintP(&lcd_main, PSTR("U1:"));
+    Lcd_PrintNumber(&lcd_main, OldStackUsed(task_stacks[0], TASK_STACK_SIZE), 3);
+    Lcd_PrintP(&lcd_main, PSTR(" U2:"));
+    Lcd_PrintNumber(&lcd_main, OldStackUsed(task_stacks[1], TASK_STACK_SIZE), 3);
+    Lcd_PrintP(&lcd_main, PSTR("  "));
+
+    Lcd_SetCursor(&lcd_main, 1, 0);
+    Lcd_PrintP(&lcd_main, PSTR("U3:"));
+    Lcd_PrintNumber(&lcd_main, OldStackUsed(task_stacks[2], TASK_STACK_SIZE), 3);
+    Lcd_PrintP(&lcd_main, PSTR(" U4:"));
+    Lcd_PrintNumber(&lcd_main, OldStackUsed(idle_stack, IDLE_STACK_SIZE), 3);
+    Lcd_PrintP(&lcd_main, PSTR("  "));
+}
+#endif
 
 #if BOOT_MODE == 1
 /* Polls the buttons and shows their live pin state. No interrupts at all. */
@@ -107,35 +167,32 @@ int main(void)
 
     Lcd_Init(&lcd_main);
 
-#if BOOT_MODE == 4
-    if (boot_magic != 0xA55A)
+#if BOOT_MODE == 4 || BOOT_MODE == 5
     {
-        boot_magic = 0xA55A;
-        boot_count = 0;
+        uint8_t reset_flags = MCUCSR;
+        MCUCSR = 0;
+
+        if (boot_magic != 0xA55A)
+        {
+            boot_magic = 0xA55A;
+            boot_count = 0;
+        }
+
+        boot_count++;
+
+#if BOOT_MODE == 4
+        ShowCrashInfo(reset_flags);
+        _delay_ms(2500);
+#else
+        if (boot_count > 1)
+        {
+            ShowCrashInfo(reset_flags);
+            _delay_ms(4000);
+            ShowStackInfo();
+            _delay_ms(4000);
+        }
+#endif
     }
-
-    boot_count++;
-
-    uint8_t reset_flags = MCUCSR;
-    MCUCSR = 0;
-
-    Lcd_SetCursor(&lcd_main, 0, 0);
-    Lcd_PrintP(&lcd_main, PSTR("B:"));
-    Lcd_PrintNumber(&lcd_main, boot_count, 4);
-    Lcd_PrintP(&lcd_main, PSTR(" F:"));
-    Lcd_PrintChar(&lcd_main, (char)("0123456789ABCDEF"[reset_flags >> 4]));
-    Lcd_PrintChar(&lcd_main, (char)("0123456789ABCDEF"[reset_flags & 0x0F]));
-    Lcd_PrintP(&lcd_main, PSTR(" P:"));
-    Lcd_PrintNumber(&lcd_main, debug_last_pid, 1);
-    Lcd_PrintP(&lcd_main, PSTR(" "));
-
-    Lcd_SetCursor(&lcd_main, 1, 0);
-    Lcd_PrintP(&lcd_main, PSTR("T:"));
-    Lcd_PrintNumber(&lcd_main, debug_last_tick, 5);
-    Lcd_PrintP(&lcd_main, PSTR(" S:"));
-    Lcd_PrintNumber(&lcd_main, debug_last_sp, 4);
-    Lcd_PrintP(&lcd_main, PSTR("  "));
-    _delay_ms(2500);
 #endif
 
 #if BOOT_MODE == 1
