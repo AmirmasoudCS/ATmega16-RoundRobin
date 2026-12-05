@@ -3,7 +3,7 @@
 #include <avr/io.h>
 #include <avr/interrupt.h>
 
-#define TIMER_COMPARE_VALUE 780
+#define TIMER_COMPARE_VALUE 77
 
 void Timer_Init(void)
 {
