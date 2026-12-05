@@ -3,6 +3,7 @@
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <avr/pgmspace.h>
+#include <util/delay.h>
 
 #include "kernel/process.h"
 #include "kernel/scheduler.h"
@@ -10,6 +11,15 @@
 #include "policies/round_robin.h"
 #include "hardware/lcd.h"
 #include "hardware/display_manager.h"
+
+/*
+ * Test mode (for finding problems):
+ *   0 = normal firmware
+ *   1 = LCD + buttons only, no scheduler, no interrupts (hardware check)
+ *   2 = scheduler and LEDs, idle task does nothing (kernel check)
+ *   3 = normal firmware but button interrupts switched off
+ */
+#define BOOT_MODE 0
 
 #define TASK_STACK_SIZE 128
 #define IDLE_STACK_SIZE 200
@@ -21,12 +31,60 @@ void Task3_Run(void);
 static uint8_t task_stacks[3][TASK_STACK_SIZE];
 static uint8_t idle_stack[IDLE_STACK_SIZE];
 
+#if BOOT_MODE == 1
+/* Polls the buttons and shows their live pin state. No interrupts at all. */
+static void LcdOnlyTest(void)
+{
+    uint8_t page = 0;
+    uint16_t counter = 0;
+    uint8_t last_next = 1;
+    uint8_t last_previous = 1;
+
+    DDRD &= (uint8_t)~((1 << PD2) | (1 << PD3));
+    PORTD |= (uint8_t)((1 << PD2) | (1 << PD3));
+
+    while (1)
+    {
+        uint8_t next = (uint8_t)((PIND >> PD2) & 1);
+        uint8_t previous = (uint8_t)((PIND >> PD3) & 1);
+
+        if (last_next && !next)
+            page = (uint8_t)((page + 1) % 4);
+
+        if (last_previous && !previous)
+            page = (uint8_t)((page + 3) % 4);
+
+        last_next = next;
+        last_previous = previous;
+
+        Lcd_SetCursor(&lcd_main, 0, 0);
+        Lcd_PrintP(&lcd_main, PSTR("LCD TEST PAGE "));
+        Lcd_PrintChar(&lcd_main, (char)('1' + page));
+        Lcd_PrintChar(&lcd_main, ' ');
+
+        Lcd_SetCursor(&lcd_main, 1, 0);
+        Lcd_PrintP(&lcd_main, PSTR("N:"));
+        Lcd_PrintChar(&lcd_main, (char)('0' + next));
+        Lcd_PrintP(&lcd_main, PSTR(" P:"));
+        Lcd_PrintChar(&lcd_main, (char)('0' + previous));
+        Lcd_PrintP(&lcd_main, PSTR(" C:"));
+        Lcd_PrintNumber(&lcd_main, counter, 4);
+        Lcd_PrintP(&lcd_main, PSTR("  "));
+
+        counter++;
+        _delay_ms(20);
+    }
+}
+#endif
+
 /* Runs whenever no task is ready. It is the only code that touches the LCD. */
 static void Idle_Run(void)
 {
     while (1)
     {
+#if BOOT_MODE != 2
         DisplayManager_Update();
+#endif
     }
 }
 
@@ -44,7 +102,15 @@ int main(void)
     Lcd_SetCursor(&lcd_main, 1, 0);
     Lcd_PrintP(&lcd_main, PSTR("STARTING...     "));
 
+#if BOOT_MODE == 1
+    LcdOnlyTest();
+#endif
+
     DisplayManager_Init();
+
+#if BOOT_MODE == 3
+    GICR &= (uint8_t)~((1 << INT0) | (1 << INT1));
+#endif
 
     Process_Init();
     Scheduler_Init();
