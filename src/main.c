@@ -12,6 +12,7 @@
 #include "hardware/context_switch.h"
 #include "hardware/lcd.h"
 #include "policies/round_robin.h"
+#include "kernel/scheduler_stats.h"
 
 void Task1_Run(void);
 void Task2_Run(void);
@@ -28,6 +29,7 @@ int main(void)
 
     Process_Init();
     Scheduler_Init();
+    SchedulerStats_Init();
     RoundRobin_Init();
 
     ProcessControlBlock *task1 = Process_Create(Task1_Run, 1);

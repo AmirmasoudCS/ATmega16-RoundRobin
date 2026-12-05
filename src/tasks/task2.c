@@ -1,19 +1,13 @@
-
 #include <avr/io.h>
 #include <util/delay.h>
-#include <stddef.h>
 
-#include "../kernel/process.h"
-#include "../hardware/lcd.h"
+#include "../hardware/display_manager.h"
 
 void Task2_Run(void)
 {
     while (1)
     {
-        ProcessControlBlock *current = Process_GetCurrent();
-
-        if (current != NULL)
-            LCD_ShowPID(current->pid);
+        DisplayManager_Update();
 
         PORTA ^= (1 << PA1);
 
