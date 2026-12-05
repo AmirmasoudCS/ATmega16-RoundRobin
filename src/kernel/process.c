@@ -1,181 +1,106 @@
-
 #include "process.h"
 
 #include <stddef.h>
 #include <avr/interrupt.h>
 
-/* Statically allocated process stacks */
-static uint8_t process_stacks[PROCESS_MAX_COUNT][PROCESS_STACK_SIZE];
+/*
+ * Number of bytes pushed by the context switch code:
+ * r0, SREG, r1..r31 = 33 bytes (see context_switch.S).
+ */
+#define CONTEXT_FRAME_BYTES 33
 
-/* Process Control Blocks */
 static ProcessControlBlock processes[PROCESS_MAX_COUNT];
-
-/* Number of currently created processes */
 static uint8_t process_count = 0;
 
-/* Currently executing process */
-static ProcessControlBlock *current_process = NULL;
-
-
-/*
- * Called if a task function unexpectedly returns.
- * Task functions should normally run indefinitely.
- */
+/* A task must never return. If it does, stop here. */
 static void Process_Exit(void)
 {
     cli();
 
     while (1)
     {
-        // A returned task must not continue executing.
     }
 }
 
-
-/*
- * Initialize the process management module.
- */
 void Process_Init(void)
 {
     process_count = 0;
-    current_process = NULL;
 
     for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
     {
-        processes[i].wakeup_tick = 0;
-        processes[i].pid = 0;
-        processes[i].entry = NULL;
         processes[i].saved_sp = NULL;
-
-        processes[i].stack_base = process_stacks[i];
-        processes[i].stack_size = PROCESS_STACK_SIZE;
-
-        processes[i].priority = 0;
+        processes[i].stack_base = NULL;
+        processes[i].stack_size = 0;
+        processes[i].wakeup_tick = 0;
         processes[i].state = PROCESS_UNUSED;
+        processes[i].pid = 0;
     }
 }
 
-
-/*
- * Initialize the stack of a newly created process.
- *
- * The stack layout must match the register restore
- * sequence implemented in context_switch.S.
- */
-
-static void Process_InitStack(ProcessControlBlock *process)
+ProcessControlBlock *Process_Create(ProcessEntry entry,
+                                    uint8_t *stack,
+                                    uint16_t stack_size)
 {
-    uint8_t *sp = process->stack_base + process->stack_size - 1;
+    if (entry == NULL || stack == NULL || stack_size < 64)
+        return NULL;
 
-    uint16_t entry_address = (uint16_t)process->entry;
-    uint16_t exit_address = (uint16_t)Process_Exit;
+    if (process_count >= PROCESS_MAX_COUNT)
+        return NULL;
 
-    /* Return address for Process_Exit. */
+    ProcessControlBlock *process = &processes[process_count];
+
+    for (uint16_t i = 0; i < stack_size; i++)
+        stack[i] = STACK_CANARY;
+
+    uint8_t *sp = stack + stack_size - 1;
+
+    uint16_t exit_address = (uint16_t)(uintptr_t)Process_Exit;
+    uint16_t entry_address = (uint16_t)(uintptr_t)entry;
+
+    /* Return address used if the task function returns (low byte first). */
     *sp-- = (uint8_t)(exit_address & 0xFF);
     *sp-- = (uint8_t)(exit_address >> 8);
 
-    /* Initial program counter for the task. */
+    /* Program counter loaded by RETI when the task starts. */
     *sp-- = (uint8_t)(entry_address & 0xFF);
     *sp-- = (uint8_t)(entry_address >> 8);
 
-    /* Initial register values. */
-    *sp-- = 0;  // r0
-    *sp-- = 0;  // SREG
-    *sp-- = 0;  // r1
-
-    for (uint8_t reg = 2; reg <= 31; reg++)
-    {
+    /* r0, SREG, r1 ... r31: all zero (r1 must be zero for avr-gcc). */
+    for (uint8_t i = 0; i < CONTEXT_FRAME_BYTES; i++)
         *sp-- = 0;
-    }
 
     process->saved_sp = sp;
+    process->stack_base = stack;
+    process->stack_size = stack_size;
+    process->wakeup_tick = 0;
+    process->pid = (uint8_t)(process_count + 1);
+    process->state = PROCESS_READY;
+
+    process_count++;
+
+    return process;
 }
 
-
-
-/*
- * Create a new process.
- */
-ProcessControlBlock *Process_Create(
-    ProcessEntry entry,
-    uint8_t priority
-)
-{
-    if (entry == NULL)
-    {
-        return NULL;
-    }
-
-    if (process_count >= PROCESS_MAX_COUNT)
-    {
-        return NULL;
-    }
-
-    for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
-    {
-        if (processes[i].state == PROCESS_UNUSED)
-        {
-            processes[i].pid = i + 1;
-
-            processes[i].entry = entry;
-
-            processes[i].priority = priority;
-
-            processes[i].state = PROCESS_NEW;
-
-            Process_InitStack(&processes[i]);
-
-            process_count++;
-
-            return &processes[i];
-        }
-    }
-
-    return NULL;
-}
-
-
-/*
- * Get a process using its array index.
- */
 ProcessControlBlock *Process_GetByIndex(uint8_t index)
 {
-    if (index >= PROCESS_MAX_COUNT)
-    {
+    if (index >= PROCESS_MAX_COUNT || processes[index].state == PROCESS_UNUSED)
         return NULL;
-    }
-
-    if (processes[index].state == PROCESS_UNUSED)
-    {
-        return NULL;
-    }
 
     return &processes[index];
 }
 
-
-/*
- * Get the currently executing process.
- */
-ProcessControlBlock *Process_GetCurrent(void)
+uint16_t Process_StackUsed(const ProcessControlBlock *process)
 {
-    return current_process;
-}
+    if (process == NULL || process->stack_base == NULL)
+        return 0;
 
+    uint16_t untouched = 0;
 
-/*
- * Update the currently executing process.
- */
-void Process_SetCurrent(ProcessControlBlock *process)
-{
-    current_process = process;
-}
+    while (untouched < process->stack_size &&
+           process->stack_base[untouched] == STACK_CANARY)
+    {
+        untouched++;
+    }
 
-
-/*
- * Return the number of created processes.
- */
-uint8_t Process_GetCount(void)
-{
-    return process_count;
+    return (uint16_t)(process->stack_size - untouched);
 }
