@@ -4,11 +4,11 @@
 
 int main(void)
 {
-    DDRA = 0xFF;
+    DDRA = 0x07;
 
     while (1)
     {
-        PORTA = 0xFF;
+        PORTA = 0x07;
     }
 
     return 0;
