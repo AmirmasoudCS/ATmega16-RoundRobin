@@ -1,5 +1,10 @@
 #include <avr/io.h>
 
+/* ATmega16 I/O addresses used with IN/OUT (written as numbers on purpose). */
+#define IO_SREG 0x3F
+#define IO_SPH  0x3E
+#define IO_SPL  0x3D
+
 /*
  * Register frame layout (push order, 33 bytes):
  *   r0, SREG, r1, r2, r3 ... r31
@@ -40,7 +45,7 @@
     pop r2
     pop r1
     pop r0
-    out __SREG__, r0
+    out IO_SREG, r0
     pop r0
 .endm
 
@@ -52,8 +57,8 @@
 .type ContextSwitch_Start, @function
 ContextSwitch_Start:
     cli
-    out __SP_H__, r25
-    out __SP_L__, r24
+    out IO_SPH, r25
+    out IO_SPL, r24
     RESTORE_CONTEXT
     reti
 .size ContextSwitch_Start, .-ContextSwitch_Start
@@ -66,7 +71,7 @@ ContextSwitch_Start:
 .type __vector_6, @function
 __vector_6:
     push r0
-    in r0, __SREG__
+    in r0, IO_SREG
     push r0
     push r1
     clr r1
@@ -102,13 +107,13 @@ __vector_6:
     push r31
 
     /* Pass the current stack pointer in r25:r24 (first C argument). */
-    in r24, __SP_L__
-    in r25, __SP_H__
+    in r24, IO_SPL
+    in r25, IO_SPH
     call ContextSwitch_SelectNextStack
 
     /* The returned stack pointer is in r25:r24. */
-    out __SP_H__, r25
-    out __SP_L__, r24
+    out IO_SPH, r25
+    out IO_SPL, r24
 
     RESTORE_CONTEXT
     reti
