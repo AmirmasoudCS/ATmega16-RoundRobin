@@ -9,6 +9,7 @@
 #include "kernel/process.h"
 #include "kernel/scheduler.h"
 #include "hardware/timer.h"
+#include "hardware/context_switch.h"
 
 void Task1_Run(void);
 void Task2_Run(void);
