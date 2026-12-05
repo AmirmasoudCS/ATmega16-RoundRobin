@@ -15,24 +15,53 @@
 
 #define BUTTON_MASK ((1 << BUTTON_NEXT) | (1 << BUTTON_PREVIOUS))
 
-#define DEBOUNCE_SAMPLES 3
+#define BUTTON_DEBOUNCE_TICKS 15
 #define DISPLAY_REFRESH_TICKS 20
 #define DISPLAY_PAGE_COUNT 4
 
+static volatile uint8_t next_event = 0;
+static volatile uint8_t previous_event = 0;
+
 static uint8_t current_page = 0;
-
-static uint8_t next_count = 0;
-static uint8_t previous_count = 0;
-
-static uint8_t next_pressed = 0;
-static uint8_t previous_pressed = 0;
-
-static uint32_t last_sample_tick = 0;
-static uint32_t last_render_tick = 0;
-
-static uint8_t initialized = 0;
 static uint8_t first_render = 1;
 
+static uint8_t next_seen = 0;
+static uint8_t previous_seen = 0;
+
+static uint32_t last_next_tick = 0;
+static uint32_t last_previous_tick = 0;
+static uint32_t last_render_tick = 0;
+
+/* Configure INT0 and INT1 for falling-edge detection. */
+void DisplayManager_Init(void)
+{
+    DDRD &= ~BUTTON_MASK;
+    PORTD |= BUTTON_MASK;
+
+    /* INT0: falling edge. INT1: falling edge. */
+    MCUCR &= ~((1 << ISC00) | (1 << ISC10));
+    MCUCR |= (1 << ISC01) | (1 << ISC11);
+
+    /* Clear pending external interrupt flags. */
+    GIFR |= (1 << INTF0) | (1 << INTF1);
+
+    /* Enable INT0 and INT1. */
+    GICR |= (1 << INT0) | (1 << INT1);
+}
+
+/* NEXT button interrupt. */
+ISR(INT0_vect)
+{
+    next_event = 1;
+}
+
+/* PREVIOUS button interrupt. */
+ISR(INT1_vect)
+{
+    previous_event = 1;
+}
+
+/* Process button events and refresh the selected LCD page. */
 void DisplayManager_Update(void)
 {
     SchedulerStats snapshot;
@@ -41,80 +70,59 @@ void DisplayManager_Update(void)
     uint8_t old_sreg = SREG;
     cli();
 
-    if (!initialized)
+    uint8_t next = next_event;
+    uint8_t previous = previous_event;
+
+    next_event = 0;
+    previous_event = 0;
+
+    SREG = old_sreg;
+
+    uint32_t now = snapshot.total_ticks;
+
+    if (next)
     {
-        DDRD &= ~BUTTON_MASK;
-        PORTD |= BUTTON_MASK;
-        initialized = 1;
-    }
-
-    uint8_t buttons = (~PIND) & BUTTON_MASK;
-
-    if (snapshot.total_ticks != last_sample_tick)
-    {
-        last_sample_tick = snapshot.total_ticks;
-
-        /* NEXT button debounce */
-        if (buttons & (1 << BUTTON_NEXT))
+        if (!next_seen ||
+            now - last_next_tick >= BUTTON_DEBOUNCE_TICKS)
         {
-            if (next_count < DEBOUNCE_SAMPLES)
-                next_count++;
+            current_page =
+                (current_page + 1) % DISPLAY_PAGE_COUNT;
 
-            if (next_count == DEBOUNCE_SAMPLES && !next_pressed)
-            {
-                next_pressed = 1;
-                current_page = (current_page + 1) % DISPLAY_PAGE_COUNT;
-                first_render = 1;
-            }
-        }
-        else
-        {
-            next_count = 0;
-            next_pressed = 0;
-        }
-
-        /* PREVIOUS button debounce */
-        if (buttons & (1 << BUTTON_PREVIOUS))
-        {
-            if (previous_count < DEBOUNCE_SAMPLES)
-                previous_count++;
-
-            if (previous_count == DEBOUNCE_SAMPLES && !previous_pressed)
-            {
-                previous_pressed = 1;
-
-                current_page =
-                    (current_page + DISPLAY_PAGE_COUNT - 1)
-                    % DISPLAY_PAGE_COUNT;
-
-                first_render = 1;
-            }
-        }
-        else
-        {
-            previous_count = 0;
-            previous_pressed = 0;
+            last_next_tick = now;
+            next_seen = 1;
+            first_render = 1;
         }
     }
 
-    uint8_t should_render =
-        first_render ||
-        (snapshot.total_ticks - last_render_tick >= DISPLAY_REFRESH_TICKS);
+    if (previous)
+    {
+        if (!previous_seen ||
+            now - last_previous_tick >= BUTTON_DEBOUNCE_TICKS)
+        {
+            current_page =
+                (current_page + DISPLAY_PAGE_COUNT - 1)
+                % DISPLAY_PAGE_COUNT;
 
-    if (should_render)
+            last_previous_tick = now;
+            previous_seen = 1;
+            first_render = 1;
+        }
+    }
+
+    if (first_render ||
+        now - last_render_tick >= DISPLAY_REFRESH_TICKS)
     {
         ProcessControlBlock *current = Process_GetCurrent();
+
         uint8_t pid = (current != NULL) ? current->pid : 0;
 
         /*
-         * Keep interrupts disabled during LCD writes so another
-         * task cannot interrupt an LCD transaction.
+         * Only the idle task calls this function, so no other
+         * application task writes to the LCD.
          */
         LCD_ShowPage(current_page, &snapshot, pid);
 
-        last_render_tick = snapshot.total_ticks;
+        last_render_tick = now;
         first_render = 0;
     }
-
-    SREG = old_sreg;
 }
