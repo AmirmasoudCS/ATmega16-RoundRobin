@@ -18,6 +18,8 @@
  *   1 = LCD + buttons only, no scheduler, no interrupts (hardware check)
  *   2 = scheduler and LEDs, idle task does nothing (kernel check)
  *   3 = normal firmware but button interrupts switched off
+ *   4 = normal firmware, but first shows how many times the program has
+ *       started (a counter that survives restarts)
  */
 #define BOOT_MODE 0
 
@@ -27,6 +29,12 @@
 void Task1_Run(void);
 void Task2_Run(void);
 void Task3_Run(void);
+
+#if BOOT_MODE == 4
+/* .noinit: not cleared at startup, so the values survive a restart. */
+static uint16_t boot_magic __attribute__((section(".noinit")));
+static uint16_t boot_count __attribute__((section(".noinit")));
+#endif
 
 static uint8_t task_stacks[3][TASK_STACK_SIZE];
 static uint8_t idle_stack[IDLE_STACK_SIZE];
@@ -97,10 +105,23 @@ int main(void)
     PORTA &= (uint8_t)~0x07;
 
     Lcd_Init(&lcd_main);
+
+#if BOOT_MODE == 4
+    if (boot_magic != 0xA55A)
+    {
+        boot_magic = 0xA55A;
+        boot_count = 0;
+    }
+
+    boot_count++;
+
     Lcd_SetCursor(&lcd_main, 0, 0);
-    Lcd_PrintP(&lcd_main, PSTR("ROUND ROBIN OS  "));
+    Lcd_PrintP(&lcd_main, PSTR("BOOT COUNT:     "));
     Lcd_SetCursor(&lcd_main, 1, 0);
-    Lcd_PrintP(&lcd_main, PSTR("STARTING...     "));
+    Lcd_PrintNumber(&lcd_main, boot_count, 5);
+    Lcd_PrintP(&lcd_main, PSTR("           "));
+    _delay_ms(800);
+#endif
 
 #if BOOT_MODE == 1
     LcdOnlyTest();
