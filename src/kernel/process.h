@@ -1,11 +1,10 @@
-
 #ifndef PROCESS_H
 #define PROCESS_H
 
 #include <stdint.h>
 
 #define PROCESS_MAX_COUNT 4
-#define PROCESS_STACK_SIZE 128
+#define PROCESS_STACK_SIZE 160
 
 typedef void (*ProcessEntry)(void);
 
