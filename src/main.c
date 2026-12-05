@@ -4,6 +4,7 @@
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #include "kernel/process.h"
 #include "kernel/scheduler.h"
