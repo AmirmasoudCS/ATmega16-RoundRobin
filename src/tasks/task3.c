@@ -1,16 +1,14 @@
-#include <avr/io.h>
-#include <util/delay.h>
 
-#include "../hardware/display_manager.h"
+#include <avr/io.h>
+
+#include "../kernel/scheduler.h"
 
 void Task3_Run(void)
 {
     while (1)
     {
-        DisplayManager_Update();
-
         PORTA ^= (1 << PA2);
 
-        _delay_ms(600);
+        Scheduler_DelayTicks(200);
     }
 }

@@ -1,3 +1,4 @@
+
 #include "display_manager.h"
 
 #include "lcd.h"
@@ -5,28 +6,123 @@
 #include "../kernel/scheduler_stats.h"
 
 #include <stdint.h>
+#include <stddef.h>
+#include <avr/io.h>
+#include <avr/interrupt.h>
 
-#define DISPLAY_PAGE_TICKS 200
+#define BUTTON_NEXT     PD2
+#define BUTTON_PREVIOUS PD3
 
-static uint32_t last_update_tick = 0;
+#define BUTTON_MASK ((1 << BUTTON_NEXT) | (1 << BUTTON_PREVIOUS))
+
+#define BUTTON_DEBOUNCE_TICKS 15
+#define DISPLAY_REFRESH_TICKS 20
+#define DISPLAY_PAGE_COUNT 4
+
+static volatile uint8_t next_event = 0;
+static volatile uint8_t previous_event = 0;
+
 static uint8_t current_page = 0;
+static uint8_t first_render = 1;
 
+static uint8_t next_seen = 0;
+static uint8_t previous_seen = 0;
+
+static uint32_t last_next_tick = 0;
+static uint32_t last_previous_tick = 0;
+static uint32_t last_render_tick = 0;
+
+/* Configure INT0 and INT1 for falling-edge detection. */
+void DisplayManager_Init(void)
+{
+    DDRD &= ~BUTTON_MASK;
+    PORTD |= BUTTON_MASK;
+
+    /* INT0: falling edge. INT1: falling edge. */
+    MCUCR &= ~((1 << ISC00) | (1 << ISC10));
+    MCUCR |= (1 << ISC01) | (1 << ISC11);
+
+    /* Clear pending external interrupt flags. */
+    GIFR |= (1 << INTF0) | (1 << INTF1);
+
+    /* Enable INT0 and INT1. */
+    GICR |= (1 << INT0) | (1 << INT1);
+}
+
+/* NEXT button interrupt. */
+ISR(INT0_vect)
+{
+    next_event = 1;
+}
+
+/* PREVIOUS button interrupt. */
+ISR(INT1_vect)
+{
+    previous_event = 1;
+}
+
+/* Process button events and refresh the selected LCD page. */
 void DisplayManager_Update(void)
 {
     SchedulerStats snapshot;
     SchedulerStats_GetSnapshot(&snapshot);
 
-    if (snapshot.total_ticks - last_update_tick < DISPLAY_PAGE_TICKS)
-        return;
+    uint8_t old_sreg = SREG;
+    cli();
 
-    last_update_tick = snapshot.total_ticks;
-    current_page = (current_page + 1) % 5;
+    uint8_t next = next_event;
+    uint8_t previous = previous_event;
 
-    ProcessControlBlock *current = Process_GetCurrent();
+    next_event = 0;
+    previous_event = 0;
 
-    LCD_ShowStats(
-        &snapshot,
-        current_page,
-        current != 0 ? current->pid : 0
-    );
+    SREG = old_sreg;
+
+    uint32_t now = snapshot.total_ticks;
+
+    if (next)
+    {
+        if (!next_seen ||
+            now - last_next_tick >= BUTTON_DEBOUNCE_TICKS)
+        {
+            current_page =
+                (current_page + 1) % DISPLAY_PAGE_COUNT;
+
+            last_next_tick = now;
+            next_seen = 1;
+            first_render = 1;
+        }
+    }
+
+    if (previous)
+    {
+        if (!previous_seen ||
+            now - last_previous_tick >= BUTTON_DEBOUNCE_TICKS)
+        {
+            current_page =
+                (current_page + DISPLAY_PAGE_COUNT - 1)
+                % DISPLAY_PAGE_COUNT;
+
+            last_previous_tick = now;
+            previous_seen = 1;
+            first_render = 1;
+        }
+    }
+
+    if (first_render ||
+        now - last_render_tick >= DISPLAY_REFRESH_TICKS)
+    {
+        ProcessControlBlock *current = Process_GetCurrent();
+
+        uint8_t pid = (current != NULL) ? current->pid : 0;
+
+        /*
+         * Only the idle task calls this function, so no other
+         * application task writes to the LCD.
+         */
+        LCD_ShowPage(current_page, &snapshot, pid);
+
+        last_render_tick = now;
+        first_render = 0;
+    }
 }

@@ -11,6 +11,8 @@ void RoundRobin_Init(void);
 
 uint8_t RoundRobin_OnTick(void);
 
+void RoundRobin_ResetQuantum(void);
+
 ProcessControlBlock *RoundRobin_SelectNext(void);
 
 #endif

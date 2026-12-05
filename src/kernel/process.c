@@ -42,6 +42,7 @@ void Process_Init(void)
 
     for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
     {
+        processes[i].wakeup_tick = 0;
         processes[i].pid = 0;
         processes[i].entry = NULL;
         processes[i].saved_sp = NULL;
