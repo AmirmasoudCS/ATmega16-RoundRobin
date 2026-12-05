@@ -1,4 +1,3 @@
-
 #include "scheduler_stats.h"
 
 #include <stddef.h>
@@ -14,6 +13,7 @@ void SchedulerStats_Init(void)
 
     stats.total_ticks = 0;
     stats.context_switches = 0;
+    stats.last_task_pid = 0;
 
     for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
     {
@@ -30,6 +30,10 @@ void SchedulerStats_OnTick(ProcessControlBlock *current)
 
     if (current == NULL)
         return;
+
+    /* Priority 0 is the idle task; remember only real application tasks. */
+    if (current->priority > 0)
+        stats.last_task_pid = current->pid;
 
     if (current->pid >= 1 && current->pid <= PROCESS_MAX_COUNT)
     {
@@ -59,6 +63,7 @@ void SchedulerStats_GetSnapshot(SchedulerStats *snapshot)
 
     snapshot->total_ticks = stats.total_ticks;
     snapshot->context_switches = stats.context_switches;
+    snapshot->last_task_pid = stats.last_task_pid;
 
     for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
     {
