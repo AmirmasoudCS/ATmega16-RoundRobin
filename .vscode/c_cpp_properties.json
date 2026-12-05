@@ -1,0 +1,22 @@
+{
+    "version": 4,
+    "configurations": [
+        {
+            "name": "ATmega16 (MSYS2 UCRT64)",
+            "compilerPath": "C:/msys64/ucrt64/bin/avr-gcc.exe",
+            "compilerArgs": [
+                "-mmcu=atmega16"
+            ],
+            "includePath": [
+                "${workspaceFolder}/src/**",
+                "C:/msys64/ucrt64/avr/include"
+            ],
+            "defines": [
+                "F_CPU=8000000UL",
+                "__AVR_ATmega16__"
+            ],
+            "cStandard": "gnu11",
+            "intelliSenseMode": "gcc-x64"
+        }
+    ]
+}
