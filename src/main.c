@@ -1,6 +1,14 @@
 #define F_CPU 8000000UL
 
 #include <avr/io.h>
+#include <avr/interrupt.h>
+#include <stdint.h>
+
+volatile uint8_t system_ticks =0;
+
+ISR(TIMER1_COMPA_vect){
+    system_ticks++;
+}
 
 int main(void)
 {
