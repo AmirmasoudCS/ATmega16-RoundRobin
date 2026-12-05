@@ -1,0 +1,127 @@
+
+#include "process.h"
+
+#include <stddef.h>
+
+/* Statically allocated process stacks */
+static uint8_t process_stacks[PROCESS_MAX_COUNT][PROCESS_STACK_SIZE];
+
+/* Process Control Blocks */
+static ProcessControlBlock processes[PROCESS_MAX_COUNT];
+
+/* Number of currently created processes */
+static uint8_t process_count = 0;
+
+/* Currently executing process */
+static ProcessControlBlock *current_process = NULL;
+
+
+/*
+ * Initialize the process management module.
+ */
+void Process_Init(void)
+{
+    process_count = 0;
+    current_process = NULL;
+
+    for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
+    {
+        processes[i].pid = 0;
+        processes[i].entry = NULL;
+        processes[i].saved_sp = NULL;
+
+        processes[i].stack_base = process_stacks[i];
+        processes[i].stack_size = PROCESS_STACK_SIZE;
+
+        processes[i].priority = 0;
+        processes[i].state = PROCESS_UNUSED;
+    }
+}
+
+
+/*
+ * Create a new process.
+ */
+ProcessControlBlock *Process_Create(
+    ProcessEntry entry,
+    uint8_t priority
+)
+{
+    if (entry == NULL)
+    {
+        return NULL;
+    }
+
+    if (process_count >= PROCESS_MAX_COUNT)
+    {
+        return NULL;
+    }
+
+    for (uint8_t i = 0; i < PROCESS_MAX_COUNT; i++)
+    {
+        if (processes[i].state == PROCESS_UNUSED)
+        {
+            processes[i].pid = i + 1;
+
+            processes[i].entry = entry;
+
+            processes[i].saved_sp = NULL;
+
+            processes[i].priority = priority;
+
+            processes[i].state = PROCESS_NEW;
+
+            process_count++;
+
+            return &processes[i];
+        }
+    }
+
+    return NULL;
+}
+
+
+/*
+ * Get a process using its array index.
+ */
+ProcessControlBlock *Process_GetByIndex(uint8_t index)
+{
+    if (index >= PROCESS_MAX_COUNT)
+    {
+        return NULL;
+    }
+
+    if (processes[index].state == PROCESS_UNUSED)
+    {
+        return NULL;
+    }
+
+    return &processes[index];
+}
+
+
+/*
+ * Get the currently executing process.
+ */
+ProcessControlBlock *Process_GetCurrent(void)
+{
+    return current_process;
+}
+
+
+/*
+ * Update the currently executing process.
+ */
+void Process_SetCurrent(ProcessControlBlock *process)
+{
+    current_process = process;
+}
+
+
+/*
+ * Return the number of created processes.
+ */
+uint8_t Process_GetCount(void)
+{
+    return process_count;
+}
