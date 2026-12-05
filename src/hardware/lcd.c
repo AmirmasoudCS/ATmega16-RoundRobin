@@ -1,4 +1,12 @@
 
+#include "lcd.h"
+
+#include <stdint.h>
+#include <stddef.h>
+#include <avr/io.h>
+#include <avr/interrupt.h>
+#include <util/delay.h>
+
 static void LCD_PrintNumber(uint32_t number, uint8_t digits)
 {
     char buffer[10];
