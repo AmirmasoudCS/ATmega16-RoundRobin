@@ -7,6 +7,6 @@
 
 void LCD_Init(void);
 void LCD_ShowPID(uint8_t pid);
-void LCD_ShowStats(const SchedulerStats *stats, uint8_t page);
+void LCD_ShowStats(const SchedulerStats *stats, uint8_t page, uint8_t current_pid);
 
 #endif

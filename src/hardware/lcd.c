@@ -15,7 +15,7 @@ static void LCD_PrintNumber(uint32_t number, uint8_t digits)
     }
 }
 
-void LCD_ShowStats(const SchedulerStats *stats, uint8_t page)
+void LCD_ShowStats(const SchedulerStats *stats, uint8_t page, uint8_t current_pid)
 {
     if (stats == NULL)
         return;
@@ -34,7 +34,7 @@ void LCD_ShowStats(const SchedulerStats *stats, uint8_t page)
         uint8_t pid = 0;
 
         /* The caller can supply the current PID separately later. */
-        LCD_Data('0' + pid);
+        LCD_Data('0' + current_pid);
     }
     else if (page == 1)
     {
