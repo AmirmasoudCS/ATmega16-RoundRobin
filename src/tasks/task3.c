@@ -1,6 +1,7 @@
 
 #include <avr/io.h>
 #include <util/delay.h>
+#include <stddef.h>
 
 #include "../kernel/process.h"
 #include "../hardware/lcd.h"
