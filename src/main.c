@@ -5,35 +5,51 @@
 #include <avr/interrupt.h>
 #include <stdint.h>
 
+#include "kernel/process.h"
+#include "kernel/scheduler.h"
 #include "hardware/timer.h"
 
-volatile uint8_t system_ticks = 0;
-
-// Temporary timer test interrupt handler.
-ISR(TIMER1_COMPA_vect)
-{
-    system_ticks++;
-}
+void Task1_Run(void);
+void Task2_Run(void);
+void Task3_Run(void);
 
 int main(void)
 {
+    cli();
+
     DDRA = 0x07;
+    PORTA = 0x00;
 
-    Timer_Init();
-    Timer_Start();
+    Process_Init();
+    Scheduler_Init();
 
-    sei();
+    ProcessControlBlock *task1 = Process_Create(Task1_Run, 1);
+    ProcessControlBlock *task2 = Process_Create(Task2_Run, 1);
+    ProcessControlBlock *task3 = Process_Create(Task3_Run, 1);
 
-    uint8_t last_tick = 0;
-
-    while (1)
+    if (task1 == NULL || task2 == NULL || task3 == NULL)
     {
-        if ((uint8_t)(system_ticks - last_tick) >= 50)
+        while (1)
         {
-            last_tick = system_ticks;
-            PORTA ^= (1 << PA0);
         }
     }
 
-    return 0;
+    Scheduler_AddProcess(task1);
+    Scheduler_AddProcess(task2);
+    Scheduler_AddProcess(task3);
+
+    ProcessControlBlock *first = Scheduler_SelectNext();
+
+    if (first == NULL)
+    {
+        while (1)
+        {
+        }
+    }
+
+    Timer_Init();
+
+    while (1)
+    {
+    }
 }
