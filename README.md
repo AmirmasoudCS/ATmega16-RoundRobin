@@ -80,6 +80,7 @@ The Round Robin time quantum is configured as 10 timer ticks, corresponding to a
 ├── 📄 Scheduler.pdsprj
 └── 📄 Scheduler.pdsprj.DESKTOP-NKR64TQ.Data System.workspace
 ```
+> Generated using [Tree Printer](https://github.com/AmirmasoudCS/Tree-Printer.git)
 
 ## Prerequisites
 
