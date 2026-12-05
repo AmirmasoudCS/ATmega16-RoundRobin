@@ -19,14 +19,17 @@ void timer1_init(void){
     sei();
 }
 
-int main(void)
-{
+int main(void){
+    
     DDRA = 0x07;
-
+    timer1_init();
+    uint8_t last_tick = 0;
     while (1)
     {
-        PORTA = 0x07;
+        if((uint8_t)(system_ticks-last_tick) >= 50){
+            last_tick = system_ticks;
+            PORTA ^= (1<<PA0);
+        }
     }
-
     return 0;
 }
