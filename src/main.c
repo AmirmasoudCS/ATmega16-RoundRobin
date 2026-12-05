@@ -48,9 +48,5 @@ int main(void)
         }
     }
 
-    Timer_Init();
-
-    while (1)
-    {
-    }
+    ContextSwitch_Start(first->saved_sp);
 }
