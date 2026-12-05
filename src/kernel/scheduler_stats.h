@@ -1,4 +1,3 @@
-
 #ifndef SCHEDULER_STATS_H
 #define SCHEDULER_STATS_H
 
@@ -9,6 +8,7 @@ typedef struct
 {
     uint32_t total_ticks;
     uint32_t context_switches;
+    uint8_t  last_task_pid;   /* PID of the last non-idle task that ran */
     uint32_t task_ticks[PROCESS_MAX_COUNT];
     uint32_t task_dispatches[PROCESS_MAX_COUNT];
 } SchedulerStats;
