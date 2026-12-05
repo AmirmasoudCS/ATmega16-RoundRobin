@@ -1,10 +1,9 @@
-
 #include <avr/io.h>
 #include <util/delay.h>
 
 #include "../hardware/display_manager.h"
 
-void Task1_Run(void)
+void Task3_Run(void)
 {
     while (1)
     {
