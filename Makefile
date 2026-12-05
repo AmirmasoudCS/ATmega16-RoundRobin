@@ -1,4 +1,3 @@
-
 # Microcontroller configuration
 MCU = atmega16
 F_CPU = 8000000UL
@@ -8,7 +7,7 @@ CC = avr-gcc
 OBJCOPY = avr-objcopy
 
 # Compiler flags
-CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -std=gnu11
+CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -std=gnu11 -MMD -MP
 ASFLAGS = -mmcu=$(MCU)
 
 # Directories
@@ -58,5 +57,8 @@ $(BUILD_DIR)/%.asm.o: $(SRC_DIR)/%.S
 # Clean generated files
 clean:
 	rm -rf $(BUILD_DIR)
+
+# Rebuild C files when their headers change
+-include $(C_OBJECTS:.o=.d)
 
 .PHONY: all clean
