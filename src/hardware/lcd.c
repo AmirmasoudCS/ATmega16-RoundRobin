@@ -1,185 +1,121 @@
-
 #include "lcd.h"
 
-#include <stdint.h>
-#include <stddef.h>
 #include <avr/io.h>
+#include <avr/pgmspace.h>
 #include <util/delay.h>
 
-#define LCD_RS PB0
-#define LCD_E  PB1
-
-#define LCD_DATA_MASK 0x3C
-
-/* Send an enable pulse to the LCD. */
-static void LCD_PulseEnable(void)
+const Lcd lcd_main =
 {
-    PORTB |= (1 << LCD_E);
-    _delay_us(1);
+    &PORTB,
+    &DDRB,
+    PB0,    /* RS */
+    PB1,    /* E  */
+    2       /* D4..D7 = PB2..PB5 */
+};
 
-    PORTB &= ~(1 << LCD_E);
+static uint8_t Lcd_DataMask(const Lcd *lcd)
+{
+    return (uint8_t)(0x0F << lcd->data_shift);
+}
+
+static void Lcd_PulseEnable(const Lcd *lcd)
+{
+    *lcd->port |= (uint8_t)(1 << lcd->e_pin);
+    _delay_us(2);
+    *lcd->port &= (uint8_t)~(1 << lcd->e_pin);
     _delay_us(50);
 }
 
-/* Send four data bits to the LCD. */
-static void LCD_SendNibble(uint8_t nibble)
+static void Lcd_SendNibble(const Lcd *lcd, uint8_t nibble)
 {
-    PORTB = (PORTB & ~LCD_DATA_MASK) |
-            ((nibble & 0x0F) << 2);
+    uint8_t value = *lcd->port;
 
-    LCD_PulseEnable();
+    value &= (uint8_t)~Lcd_DataMask(lcd);
+    value |= (uint8_t)((nibble & 0x0F) << lcd->data_shift);
+
+    *lcd->port = value;
+    Lcd_PulseEnable(lcd);
 }
 
-/* Send an instruction to the LCD. */
-static void LCD_Command(uint8_t command)
+static void Lcd_SendByte(const Lcd *lcd, uint8_t value, uint8_t is_data)
 {
-    PORTB &= ~(1 << LCD_RS);
+    if (is_data)
+        *lcd->port |= (uint8_t)(1 << lcd->rs_pin);
+    else
+        *lcd->port &= (uint8_t)~(1 << lcd->rs_pin);
 
-    LCD_SendNibble(command >> 4);
-    LCD_SendNibble(command);
+    Lcd_SendNibble(lcd, (uint8_t)(value >> 4));
+    Lcd_SendNibble(lcd, value);
+}
+
+static void Lcd_Command(const Lcd *lcd, uint8_t command)
+{
+    Lcd_SendByte(lcd, command, 0);
 
     if (command == 0x01 || command == 0x02)
         _delay_ms(2);
 }
 
-/* Send one character to the LCD. */
-static void LCD_Data(uint8_t data)
+void Lcd_Init(const Lcd *lcd)
 {
-    PORTB |= (1 << LCD_RS);
+    uint8_t pins = (uint8_t)((1 << lcd->rs_pin) |
+                             (1 << lcd->e_pin) |
+                             Lcd_DataMask(lcd));
 
-    LCD_SendNibble(data >> 4);
-    LCD_SendNibble(data);
+    *lcd->ddr |= pins;
+    *lcd->port &= (uint8_t)~pins;
+
+    _delay_ms(50);
+
+    /* Standard HD44780 wake-up sequence for 4-bit mode. */
+    Lcd_SendNibble(lcd, 0x03);
+    _delay_ms(5);
+    Lcd_SendNibble(lcd, 0x03);
+    _delay_us(150);
+    Lcd_SendNibble(lcd, 0x03);
+    _delay_us(150);
+    Lcd_SendNibble(lcd, 0x02);
+    _delay_us(150);
+
+    Lcd_Command(lcd, 0x28);     /* 4-bit, 2 lines, 5x8 font */
+    Lcd_Command(lcd, 0x0C);     /* display on, cursor off   */
+    Lcd_Command(lcd, 0x06);     /* increment cursor         */
+    Lcd_Command(lcd, 0x01);     /* clear display            */
 }
 
-/* Print a string on the LCD. */
-static void LCD_Print(const char *text)
+void Lcd_SetCursor(const Lcd *lcd, uint8_t row, uint8_t column)
 {
-    while (*text)
-    {
-        LCD_Data(*text++);
-    }
+    uint8_t address = (row == 0) ? 0x00 : 0x40;
+
+    Lcd_Command(lcd, (uint8_t)(0x80 | (address + column)));
 }
 
-/* Print a number using a fixed number of digits. */
-static void LCD_PrintNumber(uint32_t number, uint8_t digits)
+void Lcd_PrintChar(const Lcd *lcd, char c)
+{
+    Lcd_SendByte(lcd, (uint8_t)c, 1);
+}
+
+void Lcd_PrintP(const Lcd *lcd, const char *text_in_flash)
+{
+    char c;
+
+    while ((c = (char)pgm_read_byte(text_in_flash++)) != '\0')
+        Lcd_PrintChar(lcd, c);
+}
+
+void Lcd_PrintNumber(const Lcd *lcd, uint32_t value, uint8_t digits)
 {
     char buffer[10];
 
+    if (digits > sizeof(buffer))
+        digits = sizeof(buffer);
+
     for (uint8_t i = digits; i > 0; i--)
     {
-        buffer[i - 1] = '0' + (number % 10);
-        number /= 10;
+        buffer[i - 1] = (char)('0' + (value % 10));
+        value /= 10;
     }
 
     for (uint8_t i = 0; i < digits; i++)
-    {
-        LCD_Data(buffer[i]);
-    }
-}
-
-/* Position the cursor at a specific LCD location. */
-static void LCD_SetCursor(uint8_t row, uint8_t column)
-{
-    uint8_t address = (row == 0) ? 0x00 : 0x40;
-    LCD_Command(0x80 | (address + column));
-}
-
-/* Initialize the LCD in 4-bit mode. */
-void LCD_Init(void)
-{
-    DDRB |= 0x3F;
-    PORTB &= ~0x3F;
-
-    _delay_ms(40);
-
-    PORTB &= ~(1 << LCD_RS);
-
-    LCD_SendNibble(0x03);
-    _delay_ms(5);
-
-    LCD_SendNibble(0x03);
-    _delay_us(150);
-
-    LCD_SendNibble(0x03);
-    _delay_us(150);
-
-    LCD_SendNibble(0x02);
-
-    LCD_Command(0x28);  // 4-bit, 2 lines, 5x8 font
-    LCD_Command(0x0C);  // Display on, cursor off
-    LCD_Command(0x06);  // Increment cursor
-    LCD_Command(0x01);  // Clear display
-
-    LCD_SetCursor(0, 0);
-    LCD_Print("ROUND ROBIN OS");
-
-    LCD_SetCursor(1, 0);
-    LCD_Print("INITIALIZING...");
-}
-
-/* Display one of the four information pages. */
-void LCD_ShowPage(
-    uint8_t page,
-    const SchedulerStats *stats,
-    uint8_t current_pid
-)
-{
-    if (stats == NULL)
-        return;
-
-    /* Page 0: Current process */
-    if (page == 0)
-    {
-        LCD_SetCursor(0, 0);
-        LCD_Print("CURRENT PROCESS ");
-
-        LCD_SetCursor(1, 0);
-        LCD_Print("PID: ");
-
-        if (current_pid >= 1 && current_pid <= PROCESS_MAX_COUNT)
-            LCD_Data('0' + current_pid);
-        else
-            LCD_Data('-');
-
-        LCD_Print("              ");
-    }
-
-    /* Page 1: Per-process allocated ticks */
-    else if (page == 1)
-    {
-        LCD_SetCursor(0, 0);
-        LCD_Print("P1:");
-        LCD_PrintNumber(stats->task_ticks[0] % 10000, 4);
-        LCD_Print(" P2:");
-        LCD_PrintNumber(stats->task_ticks[1] % 10000, 4);
-
-        LCD_SetCursor(1, 0);
-        LCD_Print("P3:");
-        LCD_PrintNumber(stats->task_ticks[2] % 10000, 4);
-        LCD_Print("            ");
-    }
-
-    /* Page 2: Overall scheduler statistics */
-    else if (page == 2)
-    {
-        LCD_SetCursor(0, 0);
-        LCD_Print("SCHEDULER STATS ");
-
-        LCD_SetCursor(1, 0);
-        LCD_Print("Ticks:");
-        LCD_PrintNumber(stats->total_ticks % 10000, 4);
-
-        LCD_Print(" SW:");
-        LCD_PrintNumber(stats->context_switches % 1000, 3);
-    }
-
-    /* Page 3: Scheduling configuration */
-    else if (page == 3)
-    {
-        LCD_SetCursor(0, 0);
-        LCD_Print("CONFIGURATION   ");
-
-        LCD_SetCursor(1, 0);
-        LCD_Print("ROUND ROBIN Q:10");
-    }
+        Lcd_PrintChar(lcd, buffer[i]);
 }
