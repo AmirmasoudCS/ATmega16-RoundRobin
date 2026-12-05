@@ -61,47 +61,51 @@ void Process_Init(void)
  * The stack layout must match the register restore
  * sequence implemented in context_switch.S.
  */
+
 static void Process_InitStack(ProcessControlBlock *process)
 {
-    uint8_t *sp = process->stack_base + process->stack_size;
+    /*
+     * AVR stack grows downward.
+     * SP initially points to the last available stack byte.
+     */
+    uint8_t *sp = process->stack_base + process->stack_size - 1;
 
     uint16_t entry_address = (uint16_t)process->entry;
     uint16_t exit_address = (uint16_t)Process_Exit;
 
     /*
-     * Stack grows downward.
-     *
-     * First, prepare a return address for the task.
-     * If the task returns, execution enters Process_Exit.
+     * Construct the return address that RET will use
+     * if the task function unexpectedly returns.
      */
-    *--sp = (uint8_t)(exit_address & 0xFF);
-    *--sp = (uint8_t)(exit_address >> 8);
+    *sp-- = (uint8_t)(exit_address >> 8);
+    *sp-- = (uint8_t)(exit_address & 0xFF);
 
     /*
-     * Simulate the return address pushed by interrupt entry.
-     * RETI will eventually jump to the task entry function.
+     * Construct the initial program counter that RETI
+     * will restore to enter the task.
      */
-    *--sp = (uint8_t)(entry_address & 0xFF);
-    *--sp = (uint8_t)(entry_address >> 8);
+    *sp-- = (uint8_t)(entry_address >> 8);
+    *sp-- = (uint8_t)(entry_address & 0xFF);
 
     /*
-     * Save area for CPU registers and SREG.
-     *
-     * Expected restore order:
-     * r31 ... r2, r1, SREG, r0, RETI
+     * Construct the register save area.
+     * This must match the restore order in context_switch.S.
      */
-
-    *--sp = 0;  // r0
-    *--sp = 0;  // SREG
-    *--sp = 0;  // r1
+    *sp-- = 0;  // r0
+    *sp-- = 0;  // SREG
+    *sp-- = 0;  // r1
 
     for (uint8_t reg = 2; reg <= 31; reg++)
     {
-        *--sp = 0;
+        *sp-- = 0;
     }
 
+    /*
+     * SP points one byte below the last pushed value.
+     */
     process->saved_sp = sp;
 }
+
 
 
 /*
