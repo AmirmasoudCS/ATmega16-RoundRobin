@@ -1,6 +1,7 @@
 
 #include "round_robin.h"
 #include "../kernel/scheduler.h"
+#include <stddef.h>
 
 static uint8_t elapsed_ticks = 0;
 
