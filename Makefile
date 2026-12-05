@@ -9,6 +9,7 @@ OBJCOPY = avr-objcopy
 
 # Compiler flags
 CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -Wall -Wextra -std=gnu11
+ASFLAGS = -mmcu=$(MCU)
 
 # Directories
 SRC_DIR = src
@@ -23,8 +24,11 @@ C_SOURCES = $(wildcard $(SRC_DIR)/*.c) \
 
 ASM_SOURCES = $(wildcard $(SRC_DIR)/hardware/*.S)
 
-OBJECTS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(C_SOURCES)) \
-          $(patsubst $(SRC_DIR)/%.S,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
+# Object files
+C_OBJECTS = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
+ASM_OBJECTS = $(patsubst $(SRC_DIR)/%.S,$(BUILD_DIR)/%.asm.o,$(ASM_SOURCES))
+
+OBJECTS = $(C_OBJECTS) $(ASM_OBJECTS)
 
 # Output files
 ELF = $(BUILD_DIR)/main.elf
@@ -47,9 +51,9 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Assemble AVR assembly files
-$(BUILD_DIR)/%.o: $(SRC_DIR)/%.S
+$(BUILD_DIR)/%.asm.o: $(SRC_DIR)/%.S
 	mkdir -p $(dir $@)
-	$(CC) -mmcu=$(MCU) -c $< -o $@
+	$(CC) $(ASFLAGS) -c $< -o $@
 
 # Clean generated files
 clean:
