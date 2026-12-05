@@ -56,3 +56,6 @@ dkms.conf
 
 # venv
 .venv
+
+# Backups of the project
+"Project Backups"
