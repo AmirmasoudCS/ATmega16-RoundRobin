@@ -4,15 +4,12 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <avr/io.h>
-#include <avr/interrupt.h>
 #include <util/delay.h>
 
 #define LCD_RS PB0
 #define LCD_E  PB1
 
 #define LCD_DATA_MASK 0x3C
-
-static uint8_t displayed_pid = 0xFF;
 
 /* Send an enable pulse to the LCD. */
 static void LCD_PulseEnable(void)
@@ -68,9 +65,9 @@ static void LCD_PrintNumber(uint32_t number, uint8_t digits)
 {
     char buffer[10];
 
-    for (int8_t i = digits - 1; i >= 0; i--)
+    for (uint8_t i = digits; i > 0; i--)
     {
-        buffer[i] = '0' + (number % 10);
+        buffer[i - 1] = '0' + (number % 10);
         number /= 10;
     }
 
@@ -78,6 +75,13 @@ static void LCD_PrintNumber(uint32_t number, uint8_t digits)
     {
         LCD_Data(buffer[i]);
     }
+}
+
+/* Position the cursor at a specific LCD location. */
+static void LCD_SetCursor(uint8_t row, uint8_t column)
+{
+    uint8_t address = (row == 0) ? 0x00 : 0x40;
+    LCD_Command(0x80 | (address + column));
 }
 
 /* Initialize the LCD in 4-bit mode. */
@@ -101,91 +105,82 @@ void LCD_Init(void)
 
     LCD_SendNibble(0x02);
 
-    LCD_Command(0x28);
-    LCD_Command(0x0C);
-    LCD_Command(0x06);
-    LCD_Command(0x01);
+    LCD_Command(0x28);  // 4-bit, 2 lines, 5x8 font
+    LCD_Command(0x0C);  // Display on, cursor off
+    LCD_Command(0x06);  // Increment cursor
+    LCD_Command(0x01);  // Clear display
 
+    LCD_SetCursor(0, 0);
     LCD_Print("ROUND ROBIN OS");
-    LCD_Command(0xC0);
-    LCD_Print("CURRENT PID: -");
+
+    LCD_SetCursor(1, 0);
+    LCD_Print("INITIALIZING...");
 }
 
-/* Display the current process PID. */
-void LCD_ShowPID(uint8_t pid)
-{
-    if (pid == displayed_pid)
-        return;
-
-    uint8_t previous_sreg = SREG;
-    cli();
-
-    if (pid != displayed_pid)
-    {
-        LCD_Command(0xCD);
-        LCD_Data('0' + pid);
-
-        displayed_pid = pid;
-    }
-
-    SREG = previous_sreg;
-}
-
-/* Display scheduler statistics. */
-void LCD_ShowStats(const SchedulerStats *stats,
-                   uint8_t page,
-                   uint8_t current_pid)
+/* Display one of the four information pages. */
+void LCD_ShowPage(
+    uint8_t page,
+    const SchedulerStats *stats,
+    uint8_t current_pid
+)
 {
     if (stats == NULL)
         return;
 
-    uint8_t previous_sreg = SREG;
-    cli();
-
-    LCD_Command(0x01);
-
+    /* Page 0: Current process */
     if (page == 0)
     {
-        LCD_Print("ROUND ROBIN OS");
+        LCD_SetCursor(0, 0);
+        LCD_Print("CURRENT PROCESS ");
 
-        LCD_Command(0xC0);
-        LCD_Print("CURRENT PID: ");
-        LCD_Data('0' + current_pid);
+        LCD_SetCursor(1, 0);
+        LCD_Print("PID: ");
+
+        if (current_pid >= 1 && current_pid <= PROCESS_MAX_COUNT)
+            LCD_Data('0' + current_pid);
+        else
+            LCD_Data('-');
+
+        LCD_Print("              ");
     }
+
+    /* Page 1: Per-process allocated ticks */
     else if (page == 1)
     {
-        LCD_Print("SCHEDULER STATS");
+        LCD_SetCursor(0, 0);
+        LCD_Print("PROCESS TICKS   ");
 
-        LCD_Command(0xC0);
-        LCD_Print("TICKS:");
-        LCD_PrintNumber(stats->total_ticks, 6);
+        LCD_SetCursor(1, 0);
+        LCD_Print("P1:");
+        LCD_PrintNumber(stats->task_ticks[0] % 10000, 4);
+
+        LCD_Print(" P2:");
+        LCD_PrintNumber(stats->task_ticks[1] % 10000, 4);
+
+        LCD_SetCursor(0, 0);
     }
+
+    /* Page 2: Overall scheduler statistics */
     else if (page == 2)
     {
-        LCD_Print("CONTEXT SWITCH");
+        LCD_SetCursor(0, 0);
+        LCD_Print("SCHEDULER STATS ");
 
-        LCD_Command(0xC0);
-        LCD_Print("COUNT:");
-        LCD_PrintNumber(stats->context_switches, 6);
+        LCD_SetCursor(1, 0);
+        LCD_Print("Ticks:");
+        LCD_PrintNumber(stats->total_ticks % 10000, 4);
+
+        LCD_Print(" SW:");
+        LCD_PrintNumber(stats->context_switches % 1000, 3);
     }
+
+    /* Page 3: Scheduling configuration */
     else if (page == 3)
     {
-        LCD_Print("TASK EXEC TICKS");
+        LCD_SetCursor(0, 0);
+        LCD_Print("CONFIGURATION   ");
 
-        LCD_Command(0xC0);
-        LCD_Print("P1:");
-        LCD_PrintNumber(stats->task_ticks[0], 4);
-        LCD_Print(" P2:");
-        LCD_PrintNumber(stats->task_ticks[1], 4);
+        LCD_SetCursor(1, 0);
+        LCD_Print("ROUND ROBIN Q:10");
     }
-    else if (page == 4)
-    {
-        LCD_Print("TASK 3 TICKS");
-
-        LCD_Command(0xC0);
-        LCD_Print("P3:");
-        LCD_PrintNumber(stats->task_ticks[2], 6);
-    }
-
-    SREG = previous_sreg;
 }
