@@ -6,11 +6,16 @@
 #include "../kernel/process.h"
 
 /*
- * Saves the current process context and restores
- * the context of the next process.
- *
- * The actual implementation is written in AVR assembly.
+ * Start execution using the initial stack of a process.
+ * This function does not return.
  */
-void ContextSwitch(ProcessControlBlock *next_process);
+void ContextSwitch_Start(uint8_t *initial_sp)
+    __attribute__((noreturn));
+
+/*
+ * Save the current stack pointer and select
+ * the stack pointer of the next process.
+ */
+uint8_t *ContextSwitch_SelectNextStack(uint8_t *current_sp);
 
 #endif
